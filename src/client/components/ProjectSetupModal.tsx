@@ -233,9 +233,12 @@ export function ProjectSetupModal({
     >
       <form onSubmit={handleSubmit} className="p-6 space-y-5">
         <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: 'var(--border-color)' }}>
-          <h1 id="setup-dialog-title" className="text-lg font-bold m-0">
-            {editingProject ? 'Konfigurasi Proyek Pengujian' : 'Buat Proyek Pengujian Baru'}
-          </h1>
+          <div className="flex items-center gap-2.5">
+            <span className="wat-coord">CFG / PROJECT</span>
+            <h1 id="setup-dialog-title" className="text-lg font-bold m-0">
+              {editingProject ? 'Konfigurasi Proyek Pengujian' : 'Buat Proyek Pengujian Baru'}
+            </h1>
+          </div>
           <button
             type="button"
             onClick={onClose}

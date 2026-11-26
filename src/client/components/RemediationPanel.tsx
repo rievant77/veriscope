@@ -31,14 +31,21 @@ export function RemediationPanel({
 
   return (
     <div className="space-y-6">
-      <div className="wat-panel p-5">
+      {/* Top Section: Prioritized Remediation Roadmap */}
+      <section
+        aria-label="Hal yang Harus Diperbaiki"
+        className="wat-panel-flagship p-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b" style={{ borderColor: 'var(--border-color)' }}>
-          <div>
-            <h2 className="text-base font-bold m-0">
-              Hal yang Harus Diperbaiki (Prioritized Remediation Roadmap)
-            </h2>
-            <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              100% Read-Only terhadap proyek target: salin prompt perbaikan di bawah ini untuk ditempelkan ke coding agent Anda
+          <div className="flex items-center gap-2.5">
+            <span className="wat-coord">03.A</span>
+            <div>
+              <h2 className="wat-section-title m-0">
+                Hal yang Harus Diperbaiki (Prioritized Remediation Roadmap)
+              </h2>
+              <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                100% Read-Only terhadap source code target: salin prompt di bawah ini untuk dieksekusi oleh coding agent Anda
+              </div>
             </div>
           </div>
 
@@ -56,27 +63,39 @@ export function RemediationPanel({
         </div>
 
         {remediations.length === 0 ? (
-          <div className="wat-subtle p-8 text-center">
-            <div className="font-semibold text-sm mb-1">
+          <div className="wat-subtle p-8 text-center space-y-2">
+            <div className="wat-coord inline-block">REMEDIATION QUEUE EMPTY</div>
+            <div className="font-bold text-sm">
               Belum Ada Daftar Perbaikan
             </div>
             <p className="text-xs m-0" style={{ color: 'var(--text-muted)' }}>
-              Setelah pengujian selesai, sistem akan menyusun prioritas perbaikan berdasarkan tingkat keparahan bug dan ketidaksesuaian fitur.
+              Setelah pengujian selesai, sistem akan menyusun prioritas perbaikan berdasarkan tingkat keparahan bug, ketidaksesuaian fitur, dan bottleneck kecepatan.
             </p>
           </div>
         ) : (
           <div className="space-y-4">
             {remediations.map((rem) => (
-              <div key={rem.id} className="wat-subtle p-4 space-y-3">
+              <article key={rem.id} className="wat-subtle p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded text-xs font-bold wat-panel">
-                      Prioritas #{rem.priority}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="wat-coord">
+                      PRIORITAS #{String(rem.priority).padStart(2, '0')}
                     </span>
-                    <span className="text-xs font-bold uppercase px-2 py-0.5 rounded bg-red-900/60 text-red-200">
+                    <span
+                      className={
+                        rem.severity === 'critical' || rem.severity === 'high'
+                          ? 'wat-chip-crit uppercase'
+                          : rem.severity === 'medium'
+                            ? 'wat-chip-warn uppercase'
+                            : 'wat-chip-pass uppercase'
+                      }
+                    >
                       {rem.severity}
                     </span>
-                    <h3 className="text-sm font-bold m-0">{rem.title}</h3>
+                    <span className="wat-coord uppercase">{rem.pillar}</span>
+                    <h3 className="text-sm sm:text-base font-bold m-0">
+                      {rem.title}
+                    </h3>
                   </div>
 
                   <button
@@ -96,28 +115,46 @@ export function RemediationPanel({
 
                 {rem.suspectedFiles.length > 0 && (
                   <div className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
-                    File Source Terkait (Read-Only): {rem.suspectedFiles.join(', ')}
+                    File Source Terkait (Read-Only):{' '}
+                    <code>{rem.suspectedFiles.join(', ')}</code>
                   </div>
                 )}
 
-                <pre className="p-3 rounded text-xs font-mono overflow-x-auto m-0 border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-color)' }}>
-                  {rem.aiFixPrompt}
-                </pre>
-              </div>
+                <div className="space-y-1">
+                  <div className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
+                    AI FIX PROMPT (SIAP TEMPEL KE ANTIGRAVITY / CODING AGENT):
+                  </div>
+                  <pre
+                    className="p-3 rounded text-xs font-mono overflow-x-auto m-0 border"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-control)',
+                    }}
+                  >
+                    {rem.aiFixPrompt}
+                  </pre>
+                </div>
+              </article>
             ))}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Reusable Playwright .spec.ts Script Section */}
-      <div className="wat-panel p-5">
+      {/* Bottom Section: Reusable Playwright .spec.ts Regression Studio */}
+      <section
+        aria-label="Generated Playwright Regression Script"
+        className="wat-panel p-5"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b" style={{ borderColor: 'var(--border-color)' }}>
-          <div>
-            <h2 className="text-base font-bold m-0">
-              Generated Playwright Regression Script (.spec.ts)
-            </h2>
-            <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              Skrip deterministik hasil rekaman langkah agen otonom yang dapat dijalankan ulang kapan saja tanpa biaya token AI
+          <div className="flex items-center gap-2.5">
+            <span className="wat-coord">03.B</span>
+            <div>
+              <h2 className="wat-section-title m-0">
+                Generated Playwright Regression Script (.spec.ts)
+              </h2>
+              <div className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                Skrip deterministik hasil rekaman langkah agen otonom yang dapat dijalankan ulang kapan saja tanpa biaya token AI
+              </div>
             </div>
           </div>
 
@@ -127,13 +164,21 @@ export function RemediationPanel({
               onClick={() => copyText('spec-code', generatedSpecCode)}
               className="wat-btn-secondary text-xs"
             >
-              {copiedId === 'spec-code' ? 'Kode Spec Tersalin!' : 'Salin Kode .spec.ts'}
+              {copiedId === 'spec-code'
+                ? 'Kode Spec Tersalin!'
+                : 'Salin Kode .spec.ts'}
             </button>
           )}
         </div>
 
         {generatedSpecCode ? (
-          <pre className="p-4 rounded text-xs font-mono overflow-x-auto m-0 border" style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-color)' }}>
+          <pre
+            className="p-4 rounded text-xs font-mono overflow-x-auto m-0 border"
+            style={{
+              backgroundColor: 'var(--bg-canvas)',
+              borderColor: 'var(--border-control)',
+            }}
+          >
             {generatedSpecCode}
           </pre>
         ) : (
@@ -141,7 +186,7 @@ export function RemediationPanel({
             Skrip Playwright (.spec.ts) akan otomatis dibuat setelah pengujian Functional / Autonomous Agent selesai.
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

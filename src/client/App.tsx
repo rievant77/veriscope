@@ -20,7 +20,9 @@ type ActiveTab = 'live' | 'report' | 'remediation' | 'plan';
 
 export function App() {
   const [providers, setProviders] = useState<AIProviderStatus[]>([]);
-  const [projects, setProjects] = useState<Array<Project & { hasSavedSession?: boolean }>>([]);
+  const [projects, setProjects] = useState<
+    Array<Project & { hasSavedSession?: boolean }>
+  >([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [runs, setRuns] = useState<TestRun[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string>('');
@@ -37,19 +39,26 @@ export function App() {
   const [liveScreenshot, setLiveScreenshot] = useState('');
   const [liveUrl, setLiveUrl] = useState('');
   const [liveSteps, setLiveSteps] = useState<AgentStepRecord[]>([]);
-  const [liveTelemetry, setLiveTelemetry] = useState<TelemetrySummary | null>(null);
+  const [liveTelemetry, setLiveTelemetry] = useState<TelemetrySummary | null>(
+    null
+  );
   const [livePlan, setLivePlan] = useState<TestPlan | undefined>(undefined);
   const [loadingError, setLoadingError] = useState('');
   const [quickUploadStatus, setQuickUploadStatus] = useState('');
   const [recordingLogin, setRecordingLogin] = useState(false);
 
-  const selectedProject = projects.find((p) => p.id === selectedProjectId) ?? null;
+  const selectedProject =
+    projects.find((p) => p.id === selectedProjectId) ?? null;
 
   // Toggle light/dark theme via <meta name="color-scheme"> per modern-web-guidance (dark-mode-toggle)
   const handleToggleTheme = () => {
-    const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+    const meta = document.querySelector<HTMLMetaElement>(
+      'meta[name="color-scheme"]'
+    );
     if (!meta) return;
-    const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const systemDark = window.matchMedia(
+      '(prefers-color-scheme: dark)'
+    ).matches;
     const stored = localStorage.getItem('color-scheme');
     const currentlyDark = stored ? stored === 'dark' : systemDark;
     const target = currentlyDark ? 'light' : 'dark';
@@ -70,8 +79,12 @@ export function App() {
         fetch('/api/providers'),
         fetch('/api/projects'),
       ]);
-      const provData = (await provRes.json()) as { providers: AIProviderStatus[] };
-      const projData = (await projRes.json()) as { projects: Project[] };
+      const provData = (await provRes.json()) as {
+        providers: AIProviderStatus[];
+      };
+      const projData = (await projRes.json()) as {
+        projects: Array<Project & { hasSavedSession?: boolean }>;
+      };
 
       setProviders(provData.providers || []);
       setProjects(projData.projects || []);
@@ -81,7 +94,9 @@ export function App() {
       }
     } catch (err) {
       setLoadingError(
-        err instanceof Error ? err.message : 'Gagal memuat data awal dari server lokal.'
+        err instanceof Error
+          ? err.message
+          : 'Gagal memuat data awal dari server lokal.'
       );
     }
   };
@@ -266,7 +281,9 @@ export function App() {
         throw new Error(data.error || 'Gagal mengunggah file instruksi .md');
       }
       await fetchInitialData();
-      setQuickUploadStatus(`Instruksi "${data.fileName || file.name}" berhasil dimuat.`);
+      setQuickUploadStatus(
+        `Instruksi "${data.fileName || file.name}" berhasil dimuat.`
+      );
     } catch (err) {
       setLoadingError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -282,9 +299,12 @@ export function App() {
       'Jendela browser dibuka. Silakan login lalu klik "Simpan Sesi Login & Tutup" di bagian atas browser...'
     );
     try {
-      const res = await fetch(`/api/projects/${selectedProject.id}/record-login`, {
-        method: 'POST',
-      });
+      const res = await fetch(
+        `/api/projects/${selectedProject.id}/record-login`,
+        {
+          method: 'POST',
+        }
+      );
       const data = (await res.json()) as { saved?: boolean; error?: string };
       if (!res.ok) {
         throw new Error(data.error || 'Gagal merekam sesi login manual.');
@@ -306,26 +326,29 @@ export function App() {
 
   return (
     <div className="min-h-screen flex flex-col">
-      {/* Top Workbench Header */}
+      {/* Precision Telemetry Top Instrument Bar */}
       <header
         className="wat-panel rounded-none border-x-0 border-t-0 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
       >
-        <div className="flex items-center gap-3">
-          <div className="font-bold text-lg tracking-tight">
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="wat-coord">WAT // STUDIO</span>
+          <div className="font-bold text-base sm:text-lg tracking-tight">
             Web-App-Tester
           </div>
-          <span className="text-xs px-2 py-0.5 rounded wat-subtle font-mono">
-            Offline AI Autonomous QA Workbench
+          <span className="text-xs font-mono hidden sm:inline" style={{ color: 'var(--text-muted)' }}>
+            LOCAL AUTONOMOUS QA &amp; TELEMETRY INSTRUMENT
           </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="text-xs px-2.5 py-1.5 rounded wat-subtle font-mono">
-            AI CLI Default:{' '}
-            <strong>
-              {defaultAgy?.available
-                ? 'agy (Terautentikasi)'
-                : 'agy (Tidak Terdeteksi)'}
+          <div className="flex items-center gap-2 px-2.5 py-1.5 wat-subtle text-xs font-mono">
+            <span>CLI ENGINE:</span>
+            <strong
+              className={
+                defaultAgy?.available ? 'wat-chip-pass' : 'wat-chip-warn'
+              }
+            >
+              {defaultAgy?.available ? 'AGY [AUTH READY]' : 'AGY [OFFLINE]'}
             </strong>
           </div>
 
@@ -352,7 +375,7 @@ export function App() {
 
       {loadingError && (
         <div
-          className="mx-4 mt-3 p-3 rounded bg-red-950/70 border border-red-700 text-red-200 text-sm flex items-center justify-between"
+          className="mx-4 mt-3 p-3 rounded wat-chip-crit text-sm flex flex-wrap items-center justify-between gap-2"
           role="alert"
         >
           <span>{loadingError}</span>
@@ -366,13 +389,17 @@ export function App() {
         </div>
       )}
 
-      {/* Main Two-Column Workbench Layout */}
-      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-4">
-        {/* Left Project & Run History Rail (3 cols) */}
-        <aside className="lg:col-span-3 space-y-4">
-          <div className="wat-panel p-4 space-y-3">
+      {/* Main 3-State Responsive Workbench Grid (1 col mobile -> 2 col tablet -> 12 col desktop) */}
+      <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-3 sm:p-4 max-w-[1600px] w-full mx-auto">
+        {/* Left Command & Chronicle Rail (3 cols on desktop, 2-col split on tablet) */}
+        <aside className="lg:col-span-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-4 self-start">
+          {/* 00 / Target & Execution Deck */}
+          <div className="wat-panel-flagship p-4 space-y-3.5">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold m-0">Proyek Target</h2>
+              <div className="flex items-center gap-2">
+                <span className="wat-coord">00</span>
+                <h2 className="text-sm font-bold m-0">Target &amp; Eksekusi</h2>
+              </div>
               {selectedProject && (
                 <button
                   type="button"
@@ -380,7 +407,7 @@ export function App() {
                     setEditingProject(selectedProject);
                     setIsModalOpen(true);
                   }}
-                  className="text-xs underline cursor-pointer bg-transparent border-0 p-1"
+                  className="text-xs font-semibold underline cursor-pointer bg-transparent border-0 p-1"
                   style={{ color: 'var(--accent-color)' }}
                 >
                   Edit Konfigurasi
@@ -388,53 +415,101 @@ export function App() {
               )}
             </div>
 
-            <select
-              aria-label="Pilih Proyek Pengujian"
-              value={selectedProjectId}
-              onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="wat-input text-sm"
-            >
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <div>
+              <label htmlFor="active-project-select" className="sr-only">
+                Pilih Proyek Pengujian
+              </label>
+              <select
+                id="active-project-select"
+                aria-label="Pilih Proyek Pengujian"
+                value={selectedProjectId}
+                onChange={(e) => setSelectedProjectId(e.target.value)}
+                className="wat-input text-sm font-semibold"
+              >
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
 
             {selectedProject && (
-              <div className="text-xs space-y-1.5 pt-1" style={{ color: 'var(--text-muted)' }}>
-                <div className="font-mono break-all">
-                  <strong>URL:</strong> {selectedProject.targetUrl}
+              <dl className="wat-subtle p-3 text-xs space-y-2 m-0 font-mono">
+                <div className="flex flex-col">
+                  <dt style={{ color: 'var(--text-muted)' }}>TARGET ORIGIN</dt>
+                  <dd className="m-0 font-semibold break-all">
+                    {selectedProject.targetUrl}
+                  </dd>
                 </div>
-                <div>
-                  <strong>AI Provider:</strong> <code>{selectedProject.aiProvider}</code>
-                </div>
-                <div>
-                  <strong>Mode Browser:</strong> <code>{selectedProject.browserMode}</code>
+                <div className="grid grid-cols-2 gap-2 pt-1 border-t" style={{ borderColor: 'var(--border-color)' }}>
+                  <div>
+                    <dt style={{ color: 'var(--text-muted)' }}>AI PROVIDER</dt>
+                    <dd className="m-0 font-semibold uppercase">
+                      {selectedProject.aiProvider}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt style={{ color: 'var(--text-muted)' }}>BROWSER</dt>
+                    <dd className="m-0 font-semibold">
+                      {selectedProject.browserMode}
+                    </dd>
+                  </div>
                 </div>
                 {selectedProject.repoPath && (
-                  <div className="font-mono break-all">
-                    <strong>Repo (Read-Only):</strong> {selectedProject.repoPath}
+                  <div className="pt-1 border-t" style={{ borderColor: 'var(--border-color)' }}>
+                    <dt style={{ color: 'var(--text-muted)' }}>
+                      REPO (100% READ-ONLY)
+                    </dt>
+                    <dd className="m-0 break-all">{selectedProject.repoPath}</dd>
                   </div>
                 )}
-                <div>
-                  <strong>Instruksi / PRD:</strong>{' '}
-                  {selectedProject.prdText
-                    ? `${selectedProject.prdText.length} karakter aktif`
-                    : 'Belum diatur (Eksplorasi otomatis)'}
+                <div className="pt-1 border-t" style={{ borderColor: 'var(--border-color)' }}>
+                  <dt style={{ color: 'var(--text-muted)' }}>
+                    INSTRUKSI / PRD (.MD)
+                  </dt>
+                  <dd className="m-0 font-semibold">
+                    {selectedProject.prdText
+                      ? `${selectedProject.prdText.length} karakter aktif`
+                      : 'Eksplorasi Otomatis'}
+                  </dd>
                 </div>
-                <div>
-                  <strong>Status Login:</strong>{' '}
-                  {selectedProject.auth?.username
-                    ? `Auto-Login (${selectedProject.auth.username})`
-                    : selectedProject.hasSavedSession
-                      ? 'Sesi Tersimpan (Cookies Aktif)'
-                      : selectedProject.browserMode === 'cdp-attach'
-                        ? 'Mengikuti Sesi Browser CDP'
-                        : 'Tanpa Login'}
+                <div className="pt-1 border-t" style={{ borderColor: 'var(--border-color)' }}>
+                  <dt style={{ color: 'var(--text-muted)' }}>STATUS LOGIN</dt>
+                  <dd className="m-0 font-semibold">
+                    {selectedProject.auth?.username
+                      ? `Auto-Login (${selectedProject.auth.username})`
+                      : selectedProject.hasSavedSession
+                        ? 'Sesi Tersimpan (Cookies Aktif)'
+                        : selectedProject.browserMode === 'cdp-attach'
+                          ? 'Mengikuti Sesi Browser CDP'
+                          : 'Tanpa Login'}
+                  </dd>
                 </div>
-              </div>
+              </dl>
             )}
+
+            {/* Deliberate Primary Trigger (One Focal Point) */}
+            <div>
+              {!isRunning ? (
+                <button
+                  type="button"
+                  onClick={handleStartRun}
+                  disabled={!selectedProject}
+                  className="wat-btn-primary w-full text-sm"
+                >
+                  Jalankan Pengujian Otonom
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleCancelRun}
+                  className="wat-btn-secondary w-full text-sm wat-chip-crit"
+                >
+                  Hentikan Pengujian Aktif
+                </button>
+              )}
+            </div>
 
             {selectedProject && (
               <div className="pt-1 space-y-2">
@@ -465,142 +540,151 @@ export function App() {
                 </button>
 
                 {quickUploadStatus && (
-                  <div className="text-xs mt-1.5 p-2 wat-subtle font-mono" role="status">
+                  <div
+                    className="text-xs mt-1.5 p-2 wat-subtle font-mono"
+                    role="status"
+                  >
                     {quickUploadStatus}
                   </div>
                 )}
               </div>
             )}
-
-            <div className="pt-2">
-              {!isRunning ? (
-                <button
-                  type="button"
-                  onClick={handleStartRun}
-                  disabled={!selectedProject}
-                  className="wat-btn-primary w-full text-sm"
-                >
-                  Jalankan Pengujian Otonom
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleCancelRun}
-                  className="wat-btn-secondary w-full text-sm text-red-400"
-                >
-                  Hentikan Pengujian
-                </button>
-              )}
-            </div>
           </div>
 
-          {/* Run History List */}
+          {/* Session Chronicle (Riwayat Sesi Pengujian) */}
           <div className="wat-panel p-4 space-y-3">
-            <h2 className="text-sm font-bold m-0">
-              Riwayat Sesi Pengujian ({runs.length})
-            </h2>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="wat-coord">LOG</span>
+                <h2 className="text-sm font-bold m-0">
+                  Riwayat Sesi ({runs.length})
+                </h2>
+              </div>
+            </div>
 
             {runs.length === 0 ? (
-              <div className="text-xs p-3 wat-subtle" style={{ color: 'var(--text-muted)' }}>
-                Belum ada riwayat pengujian untuk proyek ini. Klik &quot;Jalankan Pengujian Otonom&quot; untuk memulai.
+              <div
+                className="text-xs p-3.5 wat-subtle"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                Belum ada riwayat pengujian untuk proyek ini. Tekan tombol &quot;Jalankan Pengujian Otonom&quot; untuk merekam sesi pertama.
               </div>
             ) : (
-              <div className="space-y-2 max-h-[380px] overflow-y-auto">
-                {runs.map((r) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    onClick={() => setSelectedRunId(r.id)}
-                    className={`w-full text-left p-2.5 rounded text-xs cursor-pointer border ${
-                      selectedRunId === r.id ? 'wat-panel font-semibold' : 'wat-subtle'
-                    }`}
-                    style={{
-                      borderColor:
-                        selectedRunId === r.id
-                          ? 'var(--accent-color)'
-                          : 'var(--border-color)',
-                    }}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono">#{r.id.slice(0, 8)}</span>
-                      <span className="uppercase font-bold">
-                        {typeof r.healthScore === 'number'
-                          ? `Skor: ${r.healthScore}/100`
-                          : r.status}
-                      </span>
-                    </div>
-                    <div className="mt-1 truncate" style={{ color: 'var(--text-muted)' }}>
-                      {new Date(r.createdAt).toLocaleString('id-ID')}
-                    </div>
-                  </button>
-                ))}
+              <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+                {runs.map((r) => {
+                  const isSelected = selectedRunId === r.id;
+                  const score =
+                    typeof r.healthScore === 'number' ? r.healthScore : null;
+                  return (
+                    <button
+                      key={r.id}
+                      type="button"
+                      onClick={() => setSelectedRunId(r.id)}
+                      className={`w-full text-left p-3 rounded text-xs cursor-pointer border space-y-1.5 ${
+                        isSelected
+                          ? 'wat-panel-flagship font-semibold'
+                          : 'wat-subtle'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-mono wat-tabular">
+                          RUN #{r.id.slice(0, 8)}
+                        </span>
+                        <span
+                          className={
+                            score !== null
+                              ? score >= 85
+                                ? 'wat-chip-pass wat-tabular'
+                                : score >= 65
+                                  ? 'wat-chip-warn wat-tabular'
+                                  : 'wat-chip-crit wat-tabular'
+                              : 'wat-coord uppercase'
+                          }
+                        >
+                          {score !== null ? `Skor: ${score}/100` : r.status}
+                        </span>
+                      </div>
+
+                      {score !== null && (
+                        <div className="wat-meter-track" aria-hidden="true">
+                          <div
+                            className="wat-meter-fill"
+                            style={{ width: `${score}%` }}
+                          />
+                        </div>
+                      )}
+
+                      <div
+                        className="truncate font-mono"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {new Date(r.createdAt).toLocaleString('id-ID')}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
         </aside>
 
-        {/* Right Main Inspection Area (9 cols) */}
-        <main className="lg:col-span-9 space-y-4">
-          {/* Navigation Tabs & Export Actions */}
-          <div className="wat-panel p-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-2" role="tablist">
+        {/* Right Main Inspection Deck (9 cols) */}
+        <main className="lg:col-span-9 space-y-4 min-w-0">
+          {/* Coordinate Navigation Tabs & Export Actions */}
+          <div className="wat-panel p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5" role="tablist">
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'live'}
                 onClick={() => setActiveTab('live')}
-                className={
-                  activeTab === 'live'
-                    ? 'wat-btn-primary text-xs'
-                    : 'wat-btn-secondary text-xs'
-                }
+                className="wat-tab-btn text-xs"
               >
-                1. Live Browser & Agen AI
+                <span className="wat-coord">01</span>
+                <span>1. Live Browser &amp; Agen AI</span>
               </button>
+
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'report'}
                 onClick={() => setActiveTab('report')}
-                className={
-                  activeTab === 'report'
-                    ? 'wat-btn-primary text-xs'
-                    : 'wat-btn-secondary text-xs'
-                }
+                className="wat-tab-btn text-xs"
               >
-                2. Laporan Bug, Fitur & Kecepatan ({findings.length})
+                <span className="wat-coord">02</span>
+                <span>
+                  2. Laporan Bug, Fitur &amp; Kecepatan ({findings.length})
+                </span>
               </button>
+
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'remediation'}
                 onClick={() => setActiveTab('remediation')}
-                className={
-                  activeTab === 'remediation'
-                    ? 'wat-btn-primary text-xs'
-                    : 'wat-btn-secondary text-xs'
-                }
+                className="wat-tab-btn text-xs"
               >
-                3. Hal yang Harus Diperbaiki & .spec.ts (
-                {currentRun?.remediations?.length ?? 0})
+                <span className="wat-coord">03</span>
+                <span>
+                  3. Hal yang Harus Diperbaiki &amp; .spec.ts (
+                  {currentRun?.remediations?.length ?? 0})
+                </span>
               </button>
+
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeTab === 'plan'}
                 onClick={() => setActiveTab('plan')}
-                className={
-                  activeTab === 'plan'
-                    ? 'wat-btn-primary text-xs'
-                    : 'wat-btn-secondary text-xs'
-                }
+                className="wat-tab-btn text-xs"
               >
-                4. Standardized PRD & Test Plan
+                <span className="wat-coord">04</span>
+                <span>4. Standardized PRD &amp; Test Plan</span>
               </button>
             </div>
 
             {currentRun && currentRun.status === 'completed' && (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-1.5">
                 <a
                   href={`/api/runs/${currentRun.id}/export/md`}
                   className="wat-btn-secondary text-xs no-underline inline-flex items-center"
@@ -623,7 +707,7 @@ export function App() {
             )}
           </div>
 
-          {/* Active Tab Content */}
+          {/* Active Module Surface */}
           {activeTab === 'live' && (
             <LiveRunnerView
               isRunning={isRunning}
