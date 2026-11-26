@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import type {
   AgentStepRecord,
+  CursorTelemetryEvent,
   PrdStepsOutline,
   TestPlan,
 } from '../../shared/types.js';
@@ -11,6 +12,7 @@ interface LiveRunnerViewProps {
   phaseText: string;
   liveScreenshot: string;
   liveUrl: string;
+  liveCursor?: CursorTelemetryEvent | null;
   steps: AgentStepRecord[];
   telemetry?: TelemetrySummary | null;
   prdOutline?: PrdStepsOutline | null;
@@ -23,6 +25,7 @@ export function LiveRunnerView({
   phaseText,
   liveScreenshot,
   liveUrl,
+  liveCursor,
   steps,
   telemetry,
   prdOutline,
@@ -30,6 +33,7 @@ export function LiveRunnerView({
   onRequestClearLogs,
 }: LiveRunnerViewProps) {
   const [rightPanelMode, setRightPanelMode] = useState<'log' | 'prd'>('log');
+  const [showCursorOverlay, setShowCursorOverlay] = useState(true);
   const consoleErrCount = telemetry?.consoleErrors?.length ?? 0;
   const networkErrCount = telemetry?.networkErrors?.length ?? 0;
   const prdSteps = prdOutline?.stepsList ?? [];
@@ -59,7 +63,7 @@ export function LiveRunnerView({
             </div>
           </div>
 
-          {/* Hardware Instrument Address Bar Bezel */}
+          {/* Hardware Instrument Address Bar Bezel & Live Cursor Telemetry */}
           <div className="wat-subtle px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <span className="wat-coord">TARGET</span>
@@ -67,22 +71,117 @@ export function LiveRunnerView({
                 {liveUrl || 'Menunggu inisialisasi sesi browser...'}
               </span>
             </div>
-            <span className="wat-tabular" style={{ color: 'var(--text-muted)' }}>
-              FRAME #{String(steps.length).padStart(2, '0')}
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                aria-pressed={showCursorOverlay}
+                onClick={() => setShowCursorOverlay((prev) => !prev)}
+                className="wat-coord cursor-pointer"
+                title="Tampilkan atau sembunyikan overlay kursor realtime"
+              >
+                KURSOR: {showCursorOverlay ? 'ON' : 'OFF'}
+              </button>
+              <span className="wat-tabular" style={{ color: 'var(--text-muted)' }}>
+                FRAME #{String(steps.length).padStart(2, '0')}
+              </span>
+            </div>
           </div>
 
-          {/* Optical Viewport Frame */}
+          {/* Real-Time Cursor Coordinates & Live Input Keystroke Strip */}
+          {(isRunning || liveCursor) && (
+            <div className="wat-subtle px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="wat-chip-warn uppercase">
+                  {liveCursor ? liveCursor.phase : 'STREAMING'}
+                </span>
+                <span className="wat-tabular">
+                  {liveCursor
+                    ? `X:${liveCursor.x}px  Y:${liveCursor.y}px`
+                    : 'CDP LIVE FEED AKTIF'}
+                </span>
+                {liveCursor?.ref && (
+                  <span className="wat-coord">[{liveCursor.ref}]</span>
+                )}
+              </div>
+              <div className="truncate max-w-full sm:max-w-[340px]">
+                {liveCursor?.typedText !== undefined ? (
+                  <span>
+                    INPUT LIVE: <strong>&quot;{liveCursor.typedText}&quot;</strong>
+                  </span>
+                ) : liveCursor?.actionLabel ? (
+                  <span>{liveCursor.actionLabel}</span>
+                ) : (
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    Menunggu aksi kursor / input...
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Optical Viewport Frame with Precision Crosshair Cursor & Target Box Overlay */}
           <div
             className="wat-subtle min-h-[300px] sm:min-h-[380px] flex items-center justify-center overflow-hidden p-2 sm:p-3"
           >
             {liveScreenshot ? (
-              <img
-                src={liveScreenshot}
-                alt="Tangkapan layar live browser yang sedang diuji"
-                className="max-w-full max-h-[480px] object-contain rounded border"
-                style={{ borderColor: 'var(--border-control)' }}
-              />
+              <div className="relative inline-block max-w-full">
+                <img
+                  src={liveScreenshot}
+                  alt="Tangkapan layar live browser yang sedang diuji"
+                  className="block max-w-full max-h-[480px] w-auto h-auto rounded border"
+                  style={{ borderColor: 'var(--border-control)' }}
+                />
+
+                {showCursorOverlay && liveCursor && (
+                  <div
+                    className="pointer-events-none absolute inset-0 overflow-hidden"
+                    aria-hidden="true"
+                  >
+                    {liveCursor.boxPct && (
+                      <div
+                        className="wat-live-target-box"
+                        style={{
+                          left: `${liveCursor.boxPct.left}%`,
+                          top: `${liveCursor.boxPct.top}%`,
+                          width: `${liveCursor.boxPct.width}%`,
+                          height: `${liveCursor.boxPct.height}%`,
+                        }}
+                      />
+                    )}
+                    <div
+                      className="wat-live-cursor"
+                      style={{
+                        left: `${liveCursor.xPct}%`,
+                        top: `${liveCursor.yPct}%`,
+                        transform:
+                          liveCursor.phase === 'clicking'
+                            ? 'translate(-3px, -3px) scale(0.88)'
+                            : 'translate(-3px, -3px) scale(1)',
+                      }}
+                    >
+                      <svg
+                        width="24"
+                        height="24"
+                        viewBox="0 0 26 26"
+                        fill="none"
+                      >
+                        <path
+                          d="M3 2L20 11.5L12.5 13.8L9.5 21.5L3 2Z"
+                          style={{ fill: 'var(--accent-color)' }}
+                          stroke="#141413"
+                          strokeWidth="1.8"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                      <span className="wat-live-cursor-tag">
+                        {liveCursor.phase === 'typing' && liveCursor.typedText
+                          ? `TYPE: "${liveCursor.typedText.slice(-24)}"`
+                          : `${liveCursor.phase.toUpperCase()}${liveCursor.ref ? ` [${liveCursor.ref}]` : ''}`}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
             ) : (
               <div className="text-center p-6 max-w-md space-y-2">
                 <div className="wat-coord inline-block">OPTICAL VIEWPORT STANDBY</div>
@@ -90,7 +189,7 @@ export function LiveRunnerView({
                   Belum Ada Tangkapan Layar Browser
                 </div>
                 <p className="text-xs m-0" style={{ color: 'var(--text-muted)' }}>
-                  Tekan tombol &quot;Jalankan Pengujian Otonom&quot; pada panel kiri untuk meluncurkan browser Playwright dan memantau setiap langkah interaksi AI secara langsung.
+                  Tekan tombol &quot;Jalankan Pengujian Otonom&quot; pada panel kiri untuk meluncurkan browser Playwright dan memantau pergerakan kursor serta input secara realtime.
                 </p>
               </div>
             )}

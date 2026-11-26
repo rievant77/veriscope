@@ -296,11 +296,30 @@ export interface AIProviderStatus {
   isDefault?: boolean;
 }
 
+export interface CursorTelemetryEvent {
+  phase: 'moving' | 'clicking' | 'typing' | 'selecting' | 'idle';
+  x: number;
+  y: number;
+  xPct: number;
+  yPct: number;
+  boxPct?: {
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  };
+  ref?: string;
+  actionLabel: string;
+  typedText?: string;
+  timestamp: string;
+}
+
 export interface WSMessage {
   type:
     | 'run:status'
     | 'run:step'
     | 'run:screenshot'
+    | 'run:cursor'
     | 'run:telemetry'
     | 'run:finding'
     | 'run:plan'

@@ -3,6 +3,7 @@ import type {
   AgentStepRecord,
   AIProviderStatus,
   CreateProjectInput,
+  CursorTelemetryEvent,
   Finding,
   PrdStepsOutline,
   Project,
@@ -51,6 +52,7 @@ export function App() {
   const [phaseText, setPhaseText] = useState('Siap');
   const [liveScreenshot, setLiveScreenshot] = useState('');
   const [liveUrl, setLiveUrl] = useState('');
+  const [liveCursor, setLiveCursor] = useState<CursorTelemetryEvent | null>(null);
   const [liveSteps, setLiveSteps] = useState<AgentStepRecord[]>([]);
   const [liveTelemetry, setLiveTelemetry] = useState<TelemetrySummary | null>(
     null
@@ -209,6 +211,8 @@ export function App() {
           const p = msg.payload as { screenshotDataUrl: string; url: string };
           setLiveScreenshot(p.screenshotDataUrl);
           setLiveUrl(p.url);
+        } else if (msg.type === 'run:cursor') {
+          setLiveCursor(msg.payload as CursorTelemetryEvent);
         } else if (msg.type === 'run:step') {
           const step = msg.payload as AgentStepRecord;
           setLiveSteps((prev) => [...prev, step]);
@@ -222,6 +226,7 @@ export function App() {
         } else if (msg.type === 'run:completed') {
           const p = msg.payload as { run: TestRun; findings: Finding[] };
           setIsRunning(false);
+          setLiveCursor(null);
           setPhaseText('Selesai');
           setCurrentRun(p.run);
           setFindings(p.findings || []);
@@ -346,6 +351,7 @@ export function App() {
     if (!selectedProject) return;
     setLoadingError('');
     setIsRunning(true);
+    setLiveCursor(null);
     setPhaseText('Meluncurkan sesi browser & analisis AI...');
     setLiveSteps([]);
     setFindings([]);
@@ -985,6 +991,7 @@ export function App() {
               phaseText={phaseText}
               liveScreenshot={liveScreenshot}
               liveUrl={liveUrl || selectedProject?.targetUrl || ''}
+              liveCursor={liveCursor}
               steps={liveSteps}
               telemetry={liveTelemetry}
               prdOutline={prdOutline}

@@ -2,6 +2,7 @@ import {
   chromium,
   type Browser,
   type BrowserContext,
+  type CDPSession,
   type Page,
 } from 'playwright';
 import fs from 'node:fs';
@@ -29,6 +30,9 @@ export class BrowserController {
   private context?: BrowserContext;
   private page?: Page;
   private isCdpAttached = false;
+  private cdpSession?: CDPSession;
+  private screencastFallbackTimer?: ReturnType<typeof setInterval>;
+  private screencastActive = false;
 
   constructor(options: BrowserControllerOptions) {
     this.options = options;
@@ -147,6 +151,76 @@ export class BrowserController {
     if (!this.context) return;
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     await this.context.storageState({ path: filePath });
+  }
+
+  /**
+   * Streams real-time JPEG frames via Chrome DevTools Protocol (Page.startScreencast)
+   * so users see live cursor movement, typing, animations, and page updates in real time.
+   */
+  async startLiveScreencast(
+    onFrame: (dataUrl: string, url: string) => void
+  ): Promise<void> {
+    if (!this.page || !this.context || this.screencastActive) return;
+    this.screencastActive = true;
+
+    let lastEmittedAt = 0;
+    try {
+      this.cdpSession = await this.context.newCDPSession(this.page);
+      this.cdpSession.on(
+        'Page.screencastFrame',
+        async (event: { data: string; sessionId: number }) => {
+          try {
+            await this.cdpSession?.send('Page.screencastFrameAck', {
+              sessionId: event.sessionId,
+            });
+          } catch {
+            // Session may already be closed
+          }
+          const now = Date.now();
+          if (now - lastEmittedAt < 75) return; // Cap ~13 FPS to keep UI smooth
+          lastEmittedAt = now;
+          if (event.data && this.page && !this.page.isClosed()) {
+            onFrame(`data:image/jpeg;base64,${event.data}`, this.page.url());
+          }
+        }
+      );
+
+      await this.cdpSession.send('Page.startScreencast', {
+        format: 'jpeg',
+        quality: 65,
+        maxWidth: 1280,
+        maxHeight: 800,
+        everyNthFrame: 1,
+      });
+    } catch {
+      // Graceful fallback to periodic screenshots if CDP screencast is unavailable
+      this.screencastFallbackTimer = setInterval(async () => {
+        if (!this.page || this.page.isClosed()) return;
+        const shot = await this.captureScreenshotDataUrl();
+        if (shot) onFrame(shot, this.page.url());
+      }, 450);
+    }
+  }
+
+  async stopLiveScreencast(): Promise<void> {
+    this.screencastActive = false;
+    if (this.screencastFallbackTimer) {
+      clearInterval(this.screencastFallbackTimer);
+      this.screencastFallbackTimer = undefined;
+    }
+    if (this.cdpSession) {
+      try {
+        await this.cdpSession.send('Page.stopScreencast');
+      } catch {
+        // Ignore if already stopped
+      }
+      try {
+        await this.cdpSession.detach();
+      } catch {
+        // Ignore
+      }
+      this.cdpSession = undefined;
+    }
   }
 
   /**
@@ -336,6 +410,7 @@ export class BrowserController {
   }
 
   async close(): Promise<void> {
+    await this.stopLiveScreencast();
     try {
       if (this.isCdpAttached) {
         // Disconnect without killing the user's open Chrome browser

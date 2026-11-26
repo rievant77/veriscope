@@ -142,8 +142,15 @@ export class TestOrchestrator {
         await controller.saveStorageState(storageStatePath).catch(() => {});
       }
 
-      // 2. Navigate to target URL and capture initial snapshot
+      // 2. Navigate to target URL and start real-time CDP live screencast
       await controller.navigateWithPreflight(project.targetUrl);
+      await controller.startLiveScreencast((dataUrl, currentUrl) => {
+        this.emit(run.id, 'run:screenshot', {
+          screenshotDataUrl: dataUrl,
+          url: currentUrl,
+        });
+      });
+
       const initialShot = await controller.captureScreenshotDataUrl(
         path.join(screenshotsDir, 'initial.jpg')
       );
@@ -201,6 +208,9 @@ export class TestOrchestrator {
           maxSteps: maxAgentSteps,
           screenshotsDir,
           shouldAbort: () => this.cancelledRuns.has(run.id),
+          onCursorEvent: (cursorEvent) => {
+            this.emit(run.id, 'run:cursor', cursorEvent);
+          },
           onWarning: (msg) => {
             this.emit(run.id, 'run:status', {
               status: 'running',

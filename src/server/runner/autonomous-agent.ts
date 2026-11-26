@@ -3,6 +3,7 @@ import path from 'node:path';
 import type {
   AgentStepRecord,
   CreateFindingInput,
+  CursorTelemetryEvent,
   PlannedTestCase,
   StandardizedFeature,
   TestPlan,
@@ -24,6 +25,7 @@ export interface AutonomousAgentOptions {
   maxSteps?: number;
   screenshotsDir: string;
   onStep?: (step: AgentStepRecord) => void;
+  onCursorEvent?: (event: CursorTelemetryEvent) => void;
   onWarning?: (message: string) => void;
   shouldAbort?: () => boolean;
 }
@@ -66,6 +68,7 @@ export async function runAutonomousBrowserAgent(
     maxSteps = 10,
     screenshotsDir,
     onStep,
+    onCursorEvent,
     onWarning,
     shouldAbort,
   } = options;
@@ -167,7 +170,9 @@ export async function runAutonomousBrowserAgent(
     let actionError: string | undefined;
     try {
       if (decision.action.type !== 'done') {
-        await executeBrowserAction(page, decision.action);
+        await executeBrowserAction(page, decision.action, {
+          onCursorEvent,
+        });
         await page.waitForTimeout(220);
       }
     } catch (err) {

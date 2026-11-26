@@ -123,4 +123,69 @@ describe('Playwright Dual-Mode Controller, DOM Snapshotter & Telemetry', () => {
       await controller.close();
     }
   });
+
+  it('streams live CDP screencast frames and emits real-time cursor movement and typing coordinates', async () => {
+    const controller = new BrowserController({ mode: 'managed-headless' });
+    const page = await controller.launch();
+    const frames: string[] = [];
+    const cursorEvents: Array<{
+      phase: string;
+      xPct: number;
+      yPct: number;
+      typedText?: string;
+    }> = [];
+
+    try {
+      await controller.navigateWithPreflight(baseUrl);
+      await controller.startLiveScreencast((dataUrl) => {
+        frames.push(dataUrl);
+      });
+
+      const snapshot = await captureInteractiveSnapshot(page);
+      const inputEl = snapshot.elements.find((el) => el.tag === 'input');
+      const btnEl = snapshot.elements.find((el) => el.tag === 'button');
+      expect(inputEl).toBeDefined();
+      expect(btnEl).toBeDefined();
+
+      await executeBrowserAction(
+        page,
+        {
+          type: 'fill',
+          ref: inputEl!.ref,
+          value: 'live_user',
+          description: 'Ketik username secara realtime',
+        },
+        {
+          onCursorEvent: (ev) => cursorEvents.push(ev),
+        }
+      );
+
+      await executeBrowserAction(
+        page,
+        {
+          type: 'click',
+          ref: btnEl!.ref,
+          description: 'Klik Login',
+        },
+        {
+          onCursorEvent: (ev) => cursorEvents.push(ev),
+        }
+      );
+
+      await page.waitForTimeout(200);
+      await controller.stopLiveScreencast();
+
+      expect(frames.length).toBeGreaterThanOrEqual(1);
+      expect(frames[0].startsWith('data:image/jpeg;base64,')).toBe(true);
+      expect(cursorEvents.some((e) => e.phase === 'moving')).toBe(true);
+      expect(
+        cursorEvents.some((e) => e.phase === 'typing' && e.typedText === 'live_user')
+      ).toBe(true);
+      expect(cursorEvents.some((e) => e.phase === 'clicking')).toBe(true);
+      expect(cursorEvents[0].xPct).toBeGreaterThanOrEqual(0);
+      expect(cursorEvents[0].xPct).toBeLessThanOrEqual(100);
+    } finally {
+      await controller.close();
+    }
+  });
 });
