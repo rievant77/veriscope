@@ -115,7 +115,8 @@ export class TestOrchestrator {
 
     const aiProvider = createAIProvider(project.aiProvider, {
       model: project.aiModel,
-      baseUrl: project.ollamaBaseUrl,
+      baseUrl: project.customApiBaseUrl || project.ollamaBaseUrl,
+      apiKey: project.customApiKey,
     });
 
     const controller = new BrowserController({

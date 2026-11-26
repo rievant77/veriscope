@@ -4,6 +4,7 @@ import path from 'node:path';
 import { AppDatabase } from './db.js';
 import { WebSocketHub } from './ws-hub.js';
 import { detectInstalledProviders } from './ai/provider.js';
+import { CustomOpenAIApiAdapter } from './ai/custom-api-adapter.js';
 import { TestOrchestrator } from './runner/orchestrator.js';
 import { exportRunReports } from './reporting/exporter.js';
 import { BrowserController } from './browser/controller.js';
@@ -55,6 +56,28 @@ export function createAppServer(options: AppServerOptions = {}) {
     return c.json({ providers });
   });
 
+  app.post('/api/providers/test-custom', async (c) => {
+    const body = (await c.req.json()) as {
+      baseUrl?: string;
+      apiKey?: string;
+      model?: string;
+    };
+    if (!body.baseUrl?.trim()) {
+      return c.json(
+        { ok: false, message: 'Base URL Custom API wajib diisi.' },
+        400
+      );
+    }
+    const adapter = new CustomOpenAIApiAdapter({
+      baseUrl: body.baseUrl,
+      apiKey: body.apiKey,
+      model: body.model || 'gpt-4o-mini',
+      timeoutMs: 15_000,
+    });
+    const result = await adapter.testConnection();
+    return c.json(result, result.ok ? 200 : 502);
+  });
+
   // 2. Projects CRUD
   app.get('/api/projects', (c) => {
     const projects = db.listProjects().map((p) => {
@@ -80,6 +103,8 @@ export function createAppServer(options: AppServerOptions = {}) {
       aiProvider: body.aiProvider || 'agy',
       aiModel: body.aiModel || 'default',
       ollamaBaseUrl: body.ollamaBaseUrl || undefined,
+      customApiBaseUrl: body.customApiBaseUrl || undefined,
+      customApiKey: body.customApiKey || undefined,
       browserMode: body.browserMode || 'managed-headless',
       cdpUrl: body.cdpUrl || 'http://127.0.0.1:9222',
       pillars:

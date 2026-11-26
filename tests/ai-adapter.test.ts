@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest';
+import http from 'node:http';
 import {
   extractJsonFromOutput,
   detectInstalledProviders,
   createAIProvider,
 } from '../src/server/ai/provider.js';
 import { AgyAdapter } from '../src/server/ai/agy-adapter.js';
+import { CustomOpenAIApiAdapter } from '../src/server/ai/custom-api-adapter.js';
 
 describe('Multi-CLI & Local AI Adapter Layer', () => {
   it('extracts structured JSON from noisy CLI output with ANSI codes and markdown fences', () => {
@@ -96,5 +98,64 @@ Done.`;
 
     const instance = createAIProvider('agy');
     expect(instance.id).toBe('agy');
+
+    const customProviderInfo = providers.find((p) => p.id === 'custom-api');
+    expect(customProviderInfo).toBeDefined();
+    expect(customProviderInfo?.available).toBe(true);
+  });
+
+  it('calls a Custom OpenAI-Compatible API endpoint with Bearer API key and parses structured JSON', async () => {
+    let receivedAuth = '';
+    let receivedModel = '';
+
+    const mockServer = http.createServer((req, res) => {
+      if (req.url === '/v1/chat/completions' && req.method === 'POST') {
+        receivedAuth = String(req.headers.authorization || '');
+        let rawBody = '';
+        req.on('data', (c) => (rawBody += c));
+        req.on('end', () => {
+          const parsed = JSON.parse(rawBody) as { model?: string };
+          receivedModel = parsed.model || '';
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          res.end(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: '```json\n{"thought":"Check custom API","ok":true}\n```',
+                  },
+                },
+              ],
+            })
+          );
+        });
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+
+    await new Promise<void>((resolve) => mockServer.listen(0, '127.0.0.1', () => resolve()));
+    const addr = mockServer.address() as { port: number };
+    const baseUrl = `http://127.0.0.1:${addr.port}/v1`;
+
+    try {
+      const adapter = new CustomOpenAIApiAdapter({
+        baseUrl,
+        apiKey: 'sk-test-custom-key-999',
+        model: 'gpt-4o-mini',
+      });
+
+      const result = await adapter.generateStructured<{ thought: string; ok: boolean }>(
+        'Return test JSON'
+      );
+
+      expect(receivedAuth).toBe('Bearer sk-test-custom-key-999');
+      expect(receivedModel).toBe('gpt-4o-mini');
+      expect(result.thought).toBe('Check custom API');
+      expect(result.ok).toBe(true);
+    } finally {
+      await new Promise<void>((resolve) => mockServer.close(() => resolve()));
+    }
   });
 });

@@ -164,6 +164,12 @@ describe('End-to-End Dashboard UI & Autonomous Run Verification', () => {
       const prdTextareaValue = await page.locator('#proj-prd').inputValue();
       expect(prdTextareaValue).toContain('# Instruksi Tes Upload');
 
+      // Select Custom AI API provider and verify Base URL, Model & API Key inputs render
+      await page.selectOption('#proj-provider', 'custom-api');
+      expect(await page.locator('#proj-custom-api-url').isVisible()).toBe(true);
+      expect(await page.locator('#proj-custom-api-key').isVisible()).toBe(true);
+      expect(await page.locator('#proj-ai-model').isVisible()).toBe(true);
+
       await page.getByRole('button', { name: 'Batal' }).click();
       expect(await page.locator('dialog').getAttribute('open')).toBeNull();
 

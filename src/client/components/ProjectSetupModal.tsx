@@ -59,6 +59,14 @@ export function ProjectSetupModal({
   const [prdText, setPrdText] = useState('');
   const [aiProvider, setAiProvider] = useState<AIProviderType>('agy');
   const [aiModel, setAiModel] = useState('default');
+  const [customApiBaseUrl, setCustomApiBaseUrl] = useState('');
+  const [customApiKey, setCustomApiKey] = useState('');
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [testingApi, setTestingApi] = useState(false);
+  const [apiTestStatus, setApiTestStatus] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
   const [browserMode, setBrowserMode] = useState<BrowserMode>('managed-headless');
   const [cdpUrl, setCdpUrl] = useState('http://127.0.0.1:9222');
   const [loginUrl, setLoginUrl] = useState('');
@@ -84,6 +92,10 @@ export function ProjectSetupModal({
       setPrdText(editingProject.prdText || '');
       setAiProvider(editingProject.aiProvider);
       setAiModel(editingProject.aiModel || 'default');
+      setCustomApiBaseUrl(
+        editingProject.customApiBaseUrl || editingProject.ollamaBaseUrl || ''
+      );
+      setCustomApiKey(editingProject.customApiKey || '');
       setBrowserMode(editingProject.browserMode);
       setCdpUrl(editingProject.cdpUrl || 'http://127.0.0.1:9222');
       setLoginUrl(editingProject.auth?.loginUrl || '');
@@ -97,6 +109,8 @@ export function ProjectSetupModal({
       setPrdText('');
       setAiProvider('agy');
       setAiModel('default');
+      setCustomApiBaseUrl('');
+      setCustomApiKey('');
       setBrowserMode('managed-headless');
       setCdpUrl('http://127.0.0.1:9222');
       setLoginUrl('');
@@ -111,6 +125,7 @@ export function ProjectSetupModal({
       ]);
     }
     setUploadedFileName('');
+    setApiTestStatus(null);
     setErrorMsg('');
   }, [editingProject, isOpen]);
 
@@ -181,10 +196,49 @@ export function ProjectSetupModal({
     }
   };
 
+  const handleTestCustomApi = async () => {
+    if (!customApiBaseUrl.trim()) {
+      setApiTestStatus({
+        ok: false,
+        message: 'Masukkan Base URL Custom API terlebih dahulu.',
+      });
+      return;
+    }
+    setTestingApi(true);
+    setApiTestStatus(null);
+    try {
+      const res = await fetch('/api/providers/test-custom', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          baseUrl: customApiBaseUrl.trim(),
+          apiKey: customApiKey.trim() || undefined,
+          model: aiModel.trim() || 'gpt-4o-mini',
+        }),
+      });
+      const data = (await res.json()) as { ok: boolean; message: string };
+      setApiTestStatus({
+        ok: Boolean(data.ok),
+        message: data.message || (data.ok ? 'Koneksi berhasil.' : 'Koneksi gagal.'),
+      });
+    } catch (err) {
+      setApiTestStatus({
+        ok: false,
+        message: err instanceof Error ? err.message : 'Gagal menghubungi server.',
+      });
+    } finally {
+      setTestingApi(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !targetUrl.trim()) {
       setErrorMsg('Nama proyek dan Target URL wajib diisi.');
+      return;
+    }
+    if (aiProvider === 'custom-api' && !customApiBaseUrl.trim()) {
+      setErrorMsg('Base URL wajib diisi jika menggunakan Custom API.');
       return;
     }
     if (pillars.length === 0) {
@@ -203,6 +257,8 @@ export function ProjectSetupModal({
           prdText: prdText.trim() || undefined,
           aiProvider,
           aiModel: aiModel.trim() || 'default',
+          customApiBaseUrl: customApiBaseUrl.trim() || undefined,
+          customApiKey: customApiKey.trim() || undefined,
           browserMode,
           cdpUrl: cdpUrl.trim() || 'http://127.0.0.1:9222',
           pillars,
@@ -366,12 +422,16 @@ export function ProjectSetupModal({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label htmlFor="proj-provider" className="block text-sm font-medium mb-1">
-              AI CLI / Local LLM Provider (Autentikasi CLI)
+              AI CLI / Custom API Provider
             </label>
             <select
               id="proj-provider"
+              name="aiProvider"
               value={aiProvider}
-              onChange={(e) => setAiProvider(e.target.value as AIProviderType)}
+              onChange={(e) => {
+                setAiProvider(e.target.value as AIProviderType);
+                setApiTestStatus(null);
+              }}
               className="wat-input text-sm"
             >
               {providers.map((p) => (
@@ -388,6 +448,7 @@ export function ProjectSetupModal({
             </label>
             <select
               id="proj-mode"
+              name="browserMode"
               value={browserMode}
               onChange={(e) => setBrowserMode(e.target.value as BrowserMode)}
               className="wat-input text-sm"
@@ -404,6 +465,122 @@ export function ProjectSetupModal({
             </select>
           </div>
         </div>
+
+        {(aiProvider === 'custom-api' ||
+          aiProvider === 'ollama' ||
+          aiProvider === 'lmstudio') && (
+          <fieldset className="wat-subtle p-3.5 space-y-3">
+            <legend className="text-sm font-semibold px-1">
+              {aiProvider === 'custom-api'
+                ? 'Konfigurasi Custom AI API (OpenAI-Compatible)'
+                : `Konfigurasi Endpoint & Model (${aiProvider.toUpperCase()})`}
+            </legend>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="proj-custom-api-url" className="block text-xs font-medium mb-1">
+                  API Base URL
+                </label>
+                <input
+                  id="proj-custom-api-url"
+                  name="customApiBaseUrl"
+                  type="url"
+                  required={aiProvider === 'custom-api'}
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={customApiBaseUrl}
+                  onChange={(e) => setCustomApiBaseUrl(e.target.value)}
+                  placeholder={
+                    aiProvider === 'ollama'
+                      ? 'http://127.0.0.1:11434'
+                      : aiProvider === 'lmstudio'
+                        ? 'http://127.0.0.1:1234/v1'
+                        : 'https://api.openai.com/v1 atau https://openrouter.ai/api/v1'
+                  }
+                  className="wat-input text-sm font-mono"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="proj-ai-model" className="block text-xs font-medium mb-1">
+                  Nama Model AI
+                </label>
+                <input
+                  id="proj-ai-model"
+                  name="aiModel"
+                  type="text"
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={aiModel === 'default' ? '' : aiModel}
+                  onChange={(e) => setAiModel(e.target.value || 'default')}
+                  placeholder={
+                    aiProvider === 'ollama'
+                      ? 'qwen2.5-coder:7b'
+                      : 'gpt-4o-mini / deepseek-chat / claude-3.5-sonnet'
+                  }
+                  className="wat-input text-sm font-mono"
+                />
+              </div>
+            </div>
+
+            {aiProvider === 'custom-api' && (
+              <div className="space-y-2">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label htmlFor="proj-custom-api-key" className="block text-xs font-medium">
+                      API Key / Bearer Token (Opsional untuk proxy lokal tanpa auth)
+                    </label>
+                    <button
+                      type="button"
+                      aria-pressed={showApiKey}
+                      onClick={() => setShowApiKey((prev) => !prev)}
+                      className="text-xs underline bg-transparent border-0 p-0 cursor-pointer"
+                      style={{ color: 'var(--accent-color)' }}
+                    >
+                      {showApiKey ? 'Sembunyikan' : 'Tampilkan'}
+                    </button>
+                  </div>
+                  <input
+                    id="proj-custom-api-key"
+                    name="customApiKey"
+                    type={showApiKey ? 'text' : 'password'}
+                    autoComplete="off"
+                    value={customApiKey}
+                    onChange={(e) => setCustomApiKey(e.target.value)}
+                    placeholder="sk-..."
+                    className="wat-input text-sm font-mono"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={testingApi}
+                    onClick={handleTestCustomApi}
+                    className="wat-btn-secondary text-xs"
+                  >
+                    {testingApi ? 'Menguji Koneksi...' : 'Uji Koneksi Custom API'}
+                  </button>
+
+                  {apiTestStatus && (
+                    <span
+                      role="status"
+                      className={
+                        apiTestStatus.ok
+                          ? 'wat-chip-pass text-xs font-mono'
+                          : 'wat-chip-crit text-xs font-mono'
+                      }
+                    >
+                      {apiTestStatus.message}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+          </fieldset>
+        )}
 
         {browserMode === 'cdp-attach' && (
           <div>

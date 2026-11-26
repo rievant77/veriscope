@@ -1,4 +1,11 @@
-export type AIProviderType = 'agy' | 'claude' | 'gemini' | 'codex' | 'ollama' | 'lmstudio';
+export type AIProviderType =
+  | 'agy'
+  | 'claude'
+  | 'gemini'
+  | 'codex'
+  | 'ollama'
+  | 'lmstudio'
+  | 'custom-api';
 
 export type BrowserMode = 'managed-headed' | 'managed-headless' | 'cdp-attach';
 
@@ -31,6 +38,8 @@ export interface Project {
   aiProvider: AIProviderType;
   aiModel?: string;
   ollamaBaseUrl?: string;
+  customApiBaseUrl?: string;
+  customApiKey?: string;
   browserMode: BrowserMode;
   cdpUrl?: string;
   pillars: TestPillar[];
@@ -47,6 +56,8 @@ export interface CreateProjectInput {
   aiProvider: AIProviderType;
   aiModel?: string;
   ollamaBaseUrl?: string;
+  customApiBaseUrl?: string;
+  customApiKey?: string;
   browserMode: BrowserMode;
   cdpUrl?: string;
   pillars: TestPillar[];

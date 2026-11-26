@@ -34,6 +34,8 @@ export class AppDatabase {
         ai_provider TEXT NOT NULL,
         ai_model TEXT,
         ollama_base_url TEXT,
+        custom_api_base_url TEXT,
+        custom_api_key TEXT,
         browser_mode TEXT NOT NULL,
         cdp_url TEXT,
         pillars_json TEXT NOT NULL,
@@ -82,6 +84,18 @@ export class AppDatabase {
         created_at TEXT NOT NULL
       );
     `);
+
+    // Safe migration for existing SQLite databases created before custom-api support
+    const cols = this.db
+      .prepare('PRAGMA table_info(projects)')
+      .all() as Array<{ name: string }>;
+    const colNames = new Set(cols.map((c) => c.name));
+    if (!colNames.has('custom_api_base_url')) {
+      this.db.exec('ALTER TABLE projects ADD COLUMN custom_api_base_url TEXT');
+    }
+    if (!colNames.has('custom_api_key')) {
+      this.db.exec('ALTER TABLE projects ADD COLUMN custom_api_key TEXT');
+    }
   }
 
   createProject(input: CreateProjectInput): Project {
@@ -96,6 +110,8 @@ export class AppDatabase {
       aiProvider: input.aiProvider,
       aiModel: input.aiModel,
       ollamaBaseUrl: input.ollamaBaseUrl,
+      customApiBaseUrl: input.customApiBaseUrl,
+      customApiKey: input.customApiKey,
       browserMode: input.browserMode,
       cdpUrl: input.cdpUrl,
       pillars: input.pillars,
@@ -107,9 +123,9 @@ export class AppDatabase {
     const stmt = this.db.prepare(`
       INSERT INTO projects (
         id, name, target_url, repo_path, prd_text,
-        ai_provider, ai_model, ollama_base_url, browser_mode, cdp_url,
-        pillars_json, auth_json, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ai_provider, ai_model, ollama_base_url, custom_api_base_url, custom_api_key,
+        browser_mode, cdp_url, pillars_json, auth_json, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     stmt.run(
@@ -121,6 +137,8 @@ export class AppDatabase {
       project.aiProvider,
       project.aiModel ?? null,
       project.ollamaBaseUrl ?? null,
+      project.customApiBaseUrl ?? null,
+      project.customApiKey ?? null,
       project.browserMode,
       project.cdpUrl ?? null,
       JSON.stringify(project.pillars),
@@ -146,6 +164,7 @@ export class AppDatabase {
       UPDATE projects SET
         name = ?, target_url = ?, repo_path = ?, prd_text = ?,
         ai_provider = ?, ai_model = ?, ollama_base_url = ?,
+        custom_api_base_url = ?, custom_api_key = ?,
         browser_mode = ?, cdp_url = ?, pillars_json = ?, auth_json = ?,
         updated_at = ?
       WHERE id = ?
@@ -159,6 +178,8 @@ export class AppDatabase {
       updated.aiProvider,
       updated.aiModel ?? null,
       updated.ollamaBaseUrl ?? null,
+      updated.customApiBaseUrl ?? null,
+      updated.customApiKey ?? null,
       updated.browserMode,
       updated.cdpUrl ?? null,
       JSON.stringify(updated.pillars),
@@ -352,6 +373,8 @@ export class AppDatabase {
       aiProvider: row.ai_provider as Project['aiProvider'],
       aiModel: row.ai_model ? String(row.ai_model) : undefined,
       ollamaBaseUrl: row.ollama_base_url ? String(row.ollama_base_url) : undefined,
+      customApiBaseUrl: row.custom_api_base_url ? String(row.custom_api_base_url) : undefined,
+      customApiKey: row.custom_api_key ? String(row.custom_api_key) : undefined,
       browserMode: row.browser_mode as Project['browserMode'],
       cdpUrl: row.cdp_url ? String(row.cdp_url) : undefined,
       pillars: JSON.parse(String(row.pillars_json)),

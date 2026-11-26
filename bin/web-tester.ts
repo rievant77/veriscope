@@ -64,10 +64,12 @@ program
   .option('--prd-file <file>', 'Path to a Markdown (.md) or text (.txt) instruction file')
   .option(
     '--provider <provider>',
-    'AI provider (agy | claude | gemini | codex | ollama | lmstudio)',
+    'AI provider (agy | claude | gemini | codex | ollama | lmstudio | custom-api)',
     'agy'
   )
   .option('--model <model>', 'AI model name override', 'default')
+  .option('--api-url <url>', 'Custom OpenAI-compatible API Base URL (when using --provider custom-api or ollama)')
+  .option('--api-key <key>', 'Custom AI API Key (Bearer token when using --provider custom-api)')
   .option(
     '--mode <mode>',
     'Browser control mode (managed-headless | managed-headed | cdp-attach)',
@@ -87,6 +89,8 @@ program
       prdFile?: string;
       provider: AIProviderType;
       model: string;
+      apiUrl?: string;
+      apiKey?: string;
       mode: BrowserMode;
       cdpUrl: string;
       loginUrl?: string;
@@ -113,6 +117,8 @@ program
           prdText: resolvedPrd,
           aiProvider: opts.provider,
           aiModel: opts.model,
+          customApiBaseUrl: opts.apiUrl,
+          customApiKey: opts.apiKey,
           browserMode: opts.mode,
           cdpUrl: opts.cdpUrl,
           pillars,

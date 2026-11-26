@@ -447,6 +447,10 @@ export function App() {
                     <dt style={{ color: 'var(--text-muted)' }}>AI PROVIDER</dt>
                     <dd className="m-0 font-semibold uppercase">
                       {selectedProject.aiProvider}
+                      {selectedProject.aiModel &&
+                      selectedProject.aiModel !== 'default'
+                        ? ` (${selectedProject.aiModel})`
+                        : ''}
                     </dd>
                   </div>
                   <div>

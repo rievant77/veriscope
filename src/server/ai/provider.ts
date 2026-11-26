@@ -6,6 +6,7 @@ import type { AIProviderType, AIProviderStatus } from '../../shared/types.js';
 import { AgyAdapter } from './agy-adapter.js';
 import { GenericCliAdapter } from './cli-adapters.js';
 import { OllamaAdapter } from './ollama-adapter.js';
+import { CustomOpenAIApiAdapter } from './custom-api-adapter.js';
 
 export interface CommandResult {
   stdout: string;
@@ -272,6 +273,15 @@ export async function detectInstalledProviders(): Promise<AIProviderStatus[]> {
       authenticated: true,
       details: 'Endpoint HTTP lokal: http://127.0.0.1:1234/v1',
     },
+    {
+      id: 'custom-api',
+      name: 'Custom API (OpenAI-Compatible)',
+      available: true,
+      binaryPathOrUrl: 'Custom Base URL + API Key',
+      authenticated: true,
+      details:
+        'Mendukung OpenAI, OpenRouter, Groq, DeepSeek, LiteLLM, vLLM, atau proxy OpenAI-compatible kustom',
+    },
   ];
 
   return results;
@@ -279,7 +289,12 @@ export async function detectInstalledProviders(): Promise<AIProviderStatus[]> {
 
 export function createAIProvider(
   type: AIProviderType,
-  options?: { model?: string; baseUrl?: string; commandRunner?: CommandRunner }
+  options?: {
+    model?: string;
+    baseUrl?: string;
+    apiKey?: string;
+    commandRunner?: CommandRunner;
+  }
 ): AIProvider {
   switch (type) {
     case 'agy':
@@ -303,6 +318,12 @@ export function createAIProvider(
       return new OllamaAdapter('lmstudio', {
         model: options?.model || 'local-model',
         baseUrl: options?.baseUrl || 'http://127.0.0.1:1234/v1',
+      });
+    case 'custom-api':
+      return new CustomOpenAIApiAdapter({
+        baseUrl: options?.baseUrl || '',
+        apiKey: options?.apiKey,
+        model: options?.model || 'gpt-4o-mini',
       });
     default:
       return new AgyAdapter({
