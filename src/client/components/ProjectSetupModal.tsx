@@ -1,0 +1,355 @@
+import React, { useEffect, useRef, useState } from 'react';
+import type {
+  AIProviderStatus,
+  AIProviderType,
+  BrowserMode,
+  CreateProjectInput,
+  Project,
+  TestPillar,
+} from '../../shared/types.js';
+
+interface ProjectSetupModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSave: (input: CreateProjectInput, existingId?: string) => Promise<void>;
+  providers: AIProviderStatus[];
+  editingProject?: Project | null;
+}
+
+const ALL_PILLARS: Array<{ id: TestPillar; label: string; desc: string }> = [
+  {
+    id: 'functional',
+    label: 'Functional & User Flow',
+    desc: 'Interaksi tombol, form, navigasi, dan validasi alur halaman',
+  },
+  {
+    id: 'prd-compliance',
+    label: 'Ketidaksesuaian Fitur (PRD Compliance)',
+    desc: 'Membandingkan fitur halaman aktual terhadap spesifikasi PRD & source code',
+  },
+  {
+    id: 'console-network',
+    label: 'Bug Console & Network 4xx/5xx',
+    desc: 'Menangkap uncaught JS exception, console.error, dan request API gagal',
+  },
+  {
+    id: 'performance',
+    label: 'Kecepatan & Core Web Vitals',
+    desc: 'Mengukur TTFB, FCP, LCP, CLS, beban transfer, dan endpoint lambat',
+  },
+  {
+    id: 'ui-security',
+    label: 'UI Responsif (Mobile/Desktop), A11y & Security',
+    desc: 'Mendeteksi overflow layar ponsel, broken image, label form, dan security header',
+  },
+];
+
+export function ProjectSetupModal({
+  isOpen,
+  onClose,
+  onSave,
+  providers,
+  editingProject,
+}: ProjectSetupModalProps) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  const [name, setName] = useState('');
+  const [targetUrl, setTargetUrl] = useState('http://127.0.0.1:4500/demo-target');
+  const [repoPath, setRepoPath] = useState('');
+  const [prdText, setPrdText] = useState('');
+  const [aiProvider, setAiProvider] = useState<AIProviderType>('agy');
+  const [aiModel, setAiModel] = useState('default');
+  const [browserMode, setBrowserMode] = useState<BrowserMode>('managed-headless');
+  const [cdpUrl, setCdpUrl] = useState('http://127.0.0.1:9222');
+  const [pillars, setPillars] = useState<TestPillar[]>([
+    'functional',
+    'prd-compliance',
+    'console-network',
+    'performance',
+    'ui-security',
+  ]);
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+
+  useEffect(() => {
+    if (editingProject) {
+      setName(editingProject.name);
+      setTargetUrl(editingProject.targetUrl);
+      setRepoPath(editingProject.repoPath || '');
+      setPrdText(editingProject.prdText || '');
+      setAiProvider(editingProject.aiProvider);
+      setAiModel(editingProject.aiModel || 'default');
+      setBrowserMode(editingProject.browserMode);
+      setCdpUrl(editingProject.cdpUrl || 'http://127.0.0.1:9222');
+      setPillars(editingProject.pillars);
+    } else {
+      setName('');
+      setTargetUrl('http://127.0.0.1:4500/demo-target');
+      setRepoPath('');
+      setPrdText('');
+      setAiProvider('agy');
+      setAiModel('default');
+      setBrowserMode('managed-headless');
+      setCdpUrl('http://127.0.0.1:9222');
+      setPillars([
+        'functional',
+        'prd-compliance',
+        'console-network',
+        'performance',
+        'ui-security',
+      ]);
+    }
+    setErrorMsg('');
+  }, [editingProject, isOpen]);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (isOpen && !dialog.open) {
+      dialog.showModal();
+    } else if (!isOpen && dialog.open) {
+      dialog.close();
+    }
+  }, [isOpen]);
+
+  const togglePillar = (id: TestPillar) => {
+    setPillars((prev) =>
+      prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]
+    );
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim() || !targetUrl.trim()) {
+      setErrorMsg('Nama proyek dan Target URL wajib diisi.');
+      return;
+    }
+    if (pillars.length === 0) {
+      setErrorMsg('Pilih minimal 1 dimensi pengujian.');
+      return;
+    }
+
+    setSubmitting(true);
+    setErrorMsg('');
+    try {
+      await onSave(
+        {
+          name: name.trim(),
+          targetUrl: targetUrl.trim(),
+          repoPath: repoPath.trim() || undefined,
+          prdText: prdText.trim() || undefined,
+          aiProvider,
+          aiModel: aiModel.trim() || 'default',
+          browserMode,
+          cdpUrl: cdpUrl.trim() || 'http://127.0.0.1:9222',
+          pillars,
+        },
+        editingProject?.id
+      );
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="setup-dialog-title"
+      onClose={onClose}
+    >
+      <form onSubmit={handleSubmit} className="p-6 space-y-5">
+        <div className="flex items-center justify-between border-b pb-3" style={{ borderColor: 'var(--border-color)' }}>
+          <h1 id="setup-dialog-title" className="text-lg font-bold m-0">
+            {editingProject ? 'Konfigurasi Proyek Pengujian' : 'Buat Proyek Pengujian Baru'}
+          </h1>
+          <button
+            type="button"
+            onClick={onClose}
+            className="wat-btn-secondary text-sm"
+          >
+            Tutup
+          </button>
+        </div>
+
+        {errorMsg && (
+          <div className="p-3 rounded text-sm bg-red-950/60 border border-red-700 text-red-200" role="alert">
+            {errorMsg}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label htmlFor="proj-name" className="block text-sm font-medium mb-1">
+              Nama Proyek / Aplikasi
+            </label>
+            <input
+              id="proj-name"
+              type="text"
+              required
+              autoFocus
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Contoh: Portal E-Commerce"
+              className="wat-input text-sm"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="proj-url" className="block text-sm font-medium mb-1">
+              Target URL Website
+            </label>
+            <input
+              id="proj-url"
+              type="url"
+              required
+              value={targetUrl}
+              onChange={(e) => setTargetUrl(e.target.value)}
+              placeholder="http://localhost:3000"
+              className="wat-input text-sm font-mono"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="proj-repo" className="block text-sm font-medium mb-1">
+            Folder Source Code Lokal (Opsional, 100% Read-Only untuk Analisis Route & Root Cause)
+          </label>
+          <input
+            id="proj-repo"
+            type="text"
+            value={repoPath}
+            onChange={(e) => setRepoPath(e.target.value)}
+            placeholder="D:/PROJECTS/WEB/nama-aplikasi"
+            className="wat-input text-sm font-mono"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="proj-prd" className="block text-sm font-medium mb-1">
+            Spesifikasi Fitur / PRD (Opsional, untuk Deteksi Ketidaksesuaian Fitur)
+          </label>
+          <textarea
+            id="proj-prd"
+            rows={3}
+            value={prdText}
+            onChange={(e) => setPrdText(e.target.value)}
+            placeholder="Tuliskan daftar fitur yang seharusnya ada, alur login/checkout, atau aturan bisnis..."
+            className="wat-input text-sm"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label htmlFor="proj-provider" className="block text-sm font-medium mb-1">
+              AI CLI / Local LLM Provider (Autentikasi CLI)
+            </label>
+            <select
+              id="proj-provider"
+              value={aiProvider}
+              onChange={(e) => setAiProvider(e.target.value as AIProviderType)}
+              className="wat-input text-sm"
+            >
+              {providers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} {p.available ? '[Ready]' : '[Belum Terdeteksi]'}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label htmlFor="proj-mode" className="block text-sm font-medium mb-1">
+              Mode Kontrol & Remote Browser
+            </label>
+            <select
+              id="proj-mode"
+              value={browserMode}
+              onChange={(e) => setBrowserMode(e.target.value as BrowserMode)}
+              className="wat-input text-sm"
+            >
+              <option value="managed-headless">
+                Managed Headless (Di Latar Belakang + Live Preview Dashboard)
+              </option>
+              <option value="managed-headed">
+                Managed Visible Window (Buka Jendela Browser Terlihat Langsung)
+              </option>
+              <option value="cdp-attach">
+                Remote Attach via CDP (Kendalikan Chrome/Edge Aktif Anda)
+              </option>
+            </select>
+          </div>
+        </div>
+
+        {browserMode === 'cdp-attach' && (
+          <div>
+            <label htmlFor="proj-cdp" className="block text-sm font-medium mb-1">
+              Chrome DevTools Protocol (CDP) Endpoint URL
+            </label>
+            <input
+              id="proj-cdp"
+              type="url"
+              value={cdpUrl}
+              onChange={(e) => setCdpUrl(e.target.value)}
+              placeholder="http://127.0.0.1:9222"
+              className="wat-input text-sm font-mono"
+            />
+            <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+              Jalankan Chrome dengan flag: <code>chrome.exe --remote-debugging-port=9222</code>
+            </p>
+          </div>
+        )}
+
+        <div>
+          <span className="block text-sm font-medium mb-2">
+            5 Pilar Dimensi Pengujian Aktif
+          </span>
+          <div className="space-y-2">
+            {ALL_PILLARS.map((pillar) => {
+              const checked = pillars.includes(pillar.id);
+              return (
+                <label
+                  key={pillar.id}
+                  className="flex items-start gap-3 p-2.5 wat-subtle cursor-pointer text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => togglePillar(pillar.id)}
+                    className="mt-1"
+                  />
+                  <div>
+                    <div className="font-semibold">{pillar.label}</div>
+                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {pillar.desc}
+                    </div>
+                  </div>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex justify-end gap-3 pt-3 border-t" style={{ borderColor: 'var(--border-color)' }}>
+          <button
+            type="button"
+            onClick={onClose}
+            className="wat-btn-secondary text-sm"
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="wat-btn-primary text-sm"
+          >
+            {submitting ? 'Menyimpan...' : 'Simpan Konfigurasi Proyek'}
+          </button>
+        </div>
+      </form>
+    </dialog>
+  );
+}
