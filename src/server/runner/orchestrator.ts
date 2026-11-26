@@ -169,6 +169,12 @@ export class TestOrchestrator {
         initialDomSummary: JSON.stringify(initialSnapshot),
         pillars: project.pillars,
         aiProvider,
+        onWarning: (msg) => {
+          this.emit(run.id, 'run:status', {
+            status: 'running',
+            phase: msg,
+          });
+        },
       });
 
       this.db.updateRunPlan(run.id, testPlan);
@@ -183,7 +189,7 @@ export class TestOrchestrator {
       ) {
         this.emit(run.id, 'run:status', {
           status: 'running',
-          phase: 'Menjalankan Autonomous Browser Agent (Observe -> Think -> Act -> Verify)...',
+          phase: 'Menjalankan Autonomous Browser Agent mengikuti Standardized PRD...',
         });
 
         const agentResult = await runAutonomousBrowserAgent(page, {
@@ -195,6 +201,12 @@ export class TestOrchestrator {
           maxSteps: maxAgentSteps,
           screenshotsDir,
           shouldAbort: () => this.cancelledRuns.has(run.id),
+          onWarning: (msg) => {
+            this.emit(run.id, 'run:status', {
+              status: 'running',
+              phase: msg,
+            });
+          },
           onStep: (step) => {
             this.emit(run.id, 'run:step', step);
             if (step.screenshotDataUrl) {

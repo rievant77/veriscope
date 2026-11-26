@@ -46,6 +46,7 @@ export function App() {
   const [loadingError, setLoadingError] = useState('');
   const [quickUploadStatus, setQuickUploadStatus] = useState('');
   const [recordingLogin, setRecordingLogin] = useState(false);
+  const [maxSteps, setMaxSteps] = useState(12);
 
   const selectedProject =
     projects.find((p) => p.id === selectedProjectId) ?? null;
@@ -233,7 +234,7 @@ export function App() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           projectId: selectedProject.id,
-          maxSteps: 4,
+          maxSteps,
         }),
       });
       const data = (await res.json()) as { run?: TestRun; error?: string };
@@ -493,8 +494,31 @@ export function App() {
               </dl>
             )}
 
-            {/* Deliberate Primary Trigger (One Focal Point) */}
-            <div>
+            {/* Execution Depth Selector (Max Steps) & Primary Trigger */}
+            <div className="space-y-2.5">
+              <div>
+                <label
+                  htmlFor="run-max-steps"
+                  className="block text-xs font-mono mb-1"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  KEDALAMAN LANGKAH UJI (PRD COVERAGE)
+                </label>
+                <select
+                  id="run-max-steps"
+                  name="maxSteps"
+                  value={maxSteps}
+                  onChange={(e) => setMaxSteps(Number(e.target.value))}
+                  disabled={isRunning}
+                  className="wat-input text-xs font-semibold"
+                >
+                  <option value={6}>6 Langkah (Smoke Test Cepat)</option>
+                  <option value={12}>12 Langkah (Standar PRD Multi-Halaman)</option>
+                  <option value={20}>20 Langkah (Audit PRD Mendalam)</option>
+                  <option value={30}>30 Langkah (Eksplorasi Penuh)</option>
+                </select>
+              </div>
+
               {!isRunning ? (
                 <button
                   type="button"

@@ -9,6 +9,7 @@ import {
 import {
   generateStandardizedPRDAndPlan,
   resolvePrdInstructionInput,
+  extractStructuredPrdContext,
 } from '../src/server/context/prd-generator.js';
 import type { AIProvider } from '../src/server/ai/provider.js';
 
@@ -151,5 +152,58 @@ describe('Read-Only Target Codebase Scanner & PRD Generator', () => {
     // Also auto-detects when the first argument itself is a path to an existing .md file
     const loadedAuto = resolvePrdInstructionInput(mdFilePath);
     expect(loadedAuto).toContain('Instruksi Pengujian Checkout');
+  });
+
+  it('extracts features, routes, and test cases from a large Markdown PRD even if AI falls back', async () => {
+    const sampleLargePrd = `# Product Requirements Document (PRD) — Aplikasi Iuran Warga
+### F-01: Tampilkan Halaman Login & Toggle Visibilitas Kata Sandi
+Route: \`/login\`
+- Form login menerima email dan password.
+- Tombol toggle password mengubah input type.
+
+### F-05: Muat Halaman Matriks Penagihan
+Route: \`GET /penagihan\`
+- Menampilkan daftar warga dan status iuran mingguan.
+
+### F-10: Manajemen Data Warga
+Route: \`/warga\`
+- Menampilkan daftar warga, filter status, dan tombol tambah warga.
+
+### F-20: Dashboard Laporan & Ekspor CSV
+Route: \`GET /laporan\`
+- Menampilkan rekapitulasi kas dan tombol ekspor CSV.
+`;
+
+    const parsed = extractStructuredPrdContext(sampleLargePrd);
+    expect(parsed.routes).toContain('/login');
+    expect(parsed.routes).toContain('/penagihan');
+    expect(parsed.routes).toContain('/warga');
+    expect(parsed.routes).toContain('/laporan');
+    expect(parsed.features.length).toBeGreaterThanOrEqual(4);
+
+    const failingAI: AIProvider = {
+      id: 'agy',
+      name: 'Failing AI',
+      isAvailable: async () => false,
+      generateText: async () => {
+        throw new Error('CLI failed');
+      },
+      generateStructured: async () => {
+        throw new Error('CLI failed');
+      },
+    };
+
+    const plan = await generateStandardizedPRDAndPlan({
+      targetUrl: 'http://iuran-warga.test',
+      prdText: sampleLargePrd,
+      pillars: ['functional', 'prd-compliance', 'performance'],
+      aiProvider: failingAI,
+    });
+
+    expect(plan.prd.detectedRoutes).toContain('/penagihan');
+    expect(plan.prd.detectedRoutes).toContain('/warga');
+    expect(plan.prd.features.some((f) => f.name.includes('F-05'))).toBe(true);
+    expect(plan.testCases.some((tc) => tc.targetRoute === '/penagihan')).toBe(true);
+    expect(plan.testCases.some((tc) => tc.targetRoute === '/warga')).toBe(true);
   });
 });

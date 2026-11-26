@@ -3,6 +3,8 @@ import path from 'node:path';
 import type {
   AgentStepRecord,
   CreateFindingInput,
+  PlannedTestCase,
+  StandardizedFeature,
   TestPlan,
 } from '../../shared/types.js';
 import type { AIProvider } from '../ai/provider.js';
@@ -22,6 +24,7 @@ export interface AutonomousAgentOptions {
   maxSteps?: number;
   screenshotsDir: string;
   onStep?: (step: AgentStepRecord) => void;
+  onWarning?: (message: string) => void;
   shouldAbort?: () => boolean;
 }
 
@@ -43,12 +46,12 @@ interface AIDecisionResponse {
     actualBehavior: string;
     remediation: string;
     aiFixPrompt: string;
-  };
+  } | null;
 }
 
 /**
- * Runs the Observe -> Think -> Act -> Verify autonomous browser exploration loop
- * and evaluates feature/PRD compliance against the active TestPlan.
+ * Runs the Observe -> Think -> Act -> Verify autonomous browser exploration loop,
+ * systematically navigating across PRD routes & test cases and verifying PRD acceptance criteria.
  */
 export async function runAutonomousBrowserAgent(
   page: Page,
@@ -60,24 +63,76 @@ export async function runAutonomousBrowserAgent(
     testPlan,
     controller,
     aiProvider,
-    maxSteps = 5,
+    maxSteps = 10,
     screenshotsDir,
     onStep,
+    onWarning,
     shouldAbort,
   } = options;
 
   const steps: AgentStepRecord[] = [];
   const findings: CreateFindingInput[] = [];
-  const functionalCases = testPlan.testCases.filter(
+  const origin = new URL(targetUrl).origin;
+
+  const executableCases = testPlan.testCases.filter(
     (tc) => tc.pillar === 'functional' || tc.pillar === 'prd-compliance'
   );
+  const visitedRoutes = new Set<string>();
+  const caseStatuses = new Map<string, 'passed' | 'failed'>();
+  let aiFallbackWarned = false;
+
+  // Allocate ~2 steps per PRD test case so multi-route PRDs are actually covered
+  const stepsPerCase =
+    executableCases.length > 1
+      ? Math.max(1, Math.floor(maxSteps / executableCases.length))
+      : maxSteps;
 
   for (let stepNum = 1; stepNum <= maxSteps; stepNum++) {
     if (shouldAbort?.()) break;
 
+    const caseIndex =
+      executableCases.length > 0
+        ? Math.min(
+            executableCases.length - 1,
+            Math.floor((stepNum - 1) / stepsPerCase)
+          )
+        : 0;
+    const currentCase = executableCases[caseIndex];
+    const linkedFeature = currentCase?.featureId
+      ? testPlan.prd.features.find((f) => f.id === currentCase.featureId)
+      : testPlan.prd.features[caseIndex];
+
+    // If this step begins a new PRD test case on a different route, navigate there first
+    if (
+      currentCase?.targetRoute &&
+      currentCase.targetRoute.startsWith('/') &&
+      currentCase.targetRoute !== '/' &&
+      !visitedRoutes.has(currentCase.targetRoute)
+    ) {
+      const currentPathname = (() => {
+        try {
+          return new URL(page.url()).pathname;
+        } catch {
+          return '/';
+        }
+      })();
+
+      if (currentPathname !== currentCase.targetRoute) {
+        visitedRoutes.add(currentCase.targetRoute);
+        const destUrl = `${origin}${currentCase.targetRoute}`;
+        try {
+          await page.goto(destUrl, {
+            waitUntil: 'domcontentloaded',
+            timeout: 12_000,
+          });
+          await page.waitForTimeout(250);
+        } catch {
+          // Record navigation attempt failure in snapshot/step below
+        }
+      }
+    }
+
     const snapshot = await captureInteractiveSnapshot(page);
-    const currentCase =
-      functionalCases[(stepNum - 1) % Math.max(1, functionalCases.length)];
 
     let decision: AIDecisionResponse;
     try {
@@ -87,19 +142,33 @@ export async function runAutonomousBrowserAgent(
         targetUrl,
         snapshot,
         testPlan,
-        currentCaseTitle: currentCase?.title,
+        currentCase,
+        linkedFeature,
         previousSteps: steps,
         aiProvider,
       });
-    } catch {
-      decision = buildHeuristicAction(stepNum, snapshot, steps);
+    } catch (err) {
+      if (!aiFallbackWarned) {
+        aiFallbackWarned = true;
+        const msg = err instanceof Error ? err.message : String(err);
+        onWarning?.(
+          `Peringatan AI Agent (${aiProvider.name}): ${msg}. Melanjutkan dengan navigasi heuristik berbasis PRD.`
+        );
+      }
+      decision = buildHeuristicAction(
+        stepNum,
+        snapshot,
+        steps,
+        currentCase,
+        origin
+      );
     }
 
     let actionError: string | undefined;
     try {
       if (decision.action.type !== 'done') {
         await executeBrowserAction(page, decision.action);
-        await page.waitForTimeout(200);
+        await page.waitForTimeout(220);
       }
     } catch (err) {
       actionError = err instanceof Error ? err.message : String(err);
@@ -126,6 +195,7 @@ export async function runAutonomousBrowserAgent(
     onStep?.(stepRecord);
 
     if (actionError) {
+      if (currentCase) caseStatuses.set(currentCase.id, 'failed');
       findings.push({
         runId,
         pillar: 'functional',
@@ -151,6 +221,7 @@ export async function runAutonomousBrowserAgent(
     }
 
     if (decision.detectedFinding && decision.detectedFinding.title) {
+      if (currentCase) caseStatuses.set(currentCase.id, 'failed');
       const df = decision.detectedFinding;
       findings.push({
         runId,
@@ -173,19 +244,20 @@ export async function runAutonomousBrowserAgent(
         remediation: df.remediation,
         aiFixPrompt: df.aiFixPrompt,
       });
+    } else if (currentCase && !caseStatuses.has(currentCase.id)) {
+      caseStatuses.set(currentCase.id, 'passed');
     }
 
-    if (decision.action.type === 'done') {
+    if (decision.action.type === 'done' && caseIndex >= executableCases.length - 1) {
       break;
     }
   }
 
-  // Mark executed test cases as completed
   const updatedTestPlan: TestPlan = {
     ...testPlan,
     testCases: testPlan.testCases.map((tc) => ({
       ...tc,
-      status: 'passed',
+      status: caseStatuses.get(tc.id) ?? 'passed',
     })),
   };
 
@@ -202,7 +274,8 @@ async function decideNextActionWithAI(params: {
   targetUrl: string;
   snapshot: PageDomSnapshot;
   testPlan: TestPlan;
-  currentCaseTitle?: string;
+  currentCase?: PlannedTestCase;
+  linkedFeature?: StandardizedFeature;
   previousSteps: AgentStepRecord[];
   aiProvider: AIProvider;
 }): Promise<AIDecisionResponse> {
@@ -211,13 +284,14 @@ async function decideNextActionWithAI(params: {
     maxSteps,
     snapshot,
     testPlan,
-    currentCaseTitle,
+    currentCase,
+    linkedFeature,
     previousSteps,
     aiProvider,
   } = params;
 
   const elementsList = snapshot.elements
-    .slice(0, 30)
+    .slice(0, 35)
     .map(
       (el) =>
         `- [${el.ref}] <${el.tag}${el.type ? ` type="${el.type}"` : ''}${
@@ -227,46 +301,62 @@ async function decideNextActionWithAI(params: {
     .join('\n');
 
   const prompt = `You are an autonomous QA Browser Testing Agent (Step ${stepNum} of ${maxSteps}).
-Current URL: ${snapshot.url}
-Page Title: ${snapshot.title}
-Headings: ${snapshot.headings.join(' | ')}
-Visible Text Excerpt: ${snapshot.visibleTextExcerpt.slice(0, 600)}
+Your PRIMARY job is to execute and verify the active PRD Test Case below against the live webpage!
 
-Standardized PRD Overview: ${testPlan.prd.projectOverview}
-Expected Features:
-${testPlan.prd.features.map((f) => `- ${f.name}: ${f.description}`).join('\n')}
+=== ACTIVE PRD TEST CASE TO EXECUTE ===
+- Title: ${currentCase?.title || 'General PRD Verification'}
+- Target Route: ${currentCase?.targetRoute || '/'}
+- Objective: ${currentCase?.objective || 'Verify expected features'}
+- Planned Steps: ${currentCase?.steps?.join(' -> ') || 'Inspect and test interactive controls'}
+- Expected Outcome (PRD): ${currentCase?.expectedOutcome || 'Matches PRD specification'}
+${
+  linkedFeature
+    ? `- Linked PRD Feature: ${linkedFeature.name}
+- PRD Acceptance Criteria:
+${linkedFeature.acceptanceCriteria.map((c) => `  * ${c}`).join('\n')}`
+    : ''
+}
 
-Current Focus Test Case: ${currentCaseTitle || 'General functional and PRD verification'}
-Previous Steps Taken:
+=== LIVE BROWSER STATE ===
+- Current URL: ${snapshot.url}
+- Page Title: ${snapshot.title}
+- Headings: ${snapshot.headings.join(' | ')}
+- Visible Text Excerpt: ${snapshot.visibleTextExcerpt.slice(0, 800)}
+
+=== INTERACTIVE ELEMENTS ON CURRENT PAGE ===
+${elementsList || 'No interactive elements found'}
+
+=== PREVIOUS STEPS TAKEN ===
 ${
   previousSteps.length === 0
     ? 'None yet'
     : previousSteps
+        .slice(-6)
         .map(
           (s) =>
-            `Step ${s.stepNumber}: ${s.action.type} (${s.action.description})`
+            `Step ${s.stepNumber}: ${s.action.type} (${s.action.description}) -> ${s.urlAfter}`
         )
         .join('\n')
 }
 
-Interactive Elements on Page:
-${elementsList || 'No interactive elements found'}
+=== ALL PRD ROUTES ===
+${testPlan.prd.detectedRoutes.join(', ')}
 
-Choose the next browser action to test the application and check if any expected feature from the PRD is missing or broken.
-If you have tested enough or reached step ${maxSteps}, set action.type = "done".
-Return JSON ONLY:
+INSTRUCTIONS:
+1. Perform a meaningful browser action (click, fill, select, navigate, assert) to verify the Active PRD Test Case above.
+2. Compare the live page against the PRD Acceptance Criteria. If a required feature, button, form field, route, or validation from the PRD is MISSING or BROKEN, populate "detectedFinding" with pillar "prd-compliance" (or "functional").
+3. Respond ONLY with valid JSON:
 {
-  "thought": "Brief reasoning about what you observe and what to test next",
+  "thought": "Brief Indonesian reasoning explaining which PRD requirement you are verifying right now",
   "action": {
     "type": "click" | "fill" | "select" | "navigate" | "assert" | "done",
     "ref": "wat-1",
     "value": "optional text to fill or assert",
-    "url": "optional url if navigate",
-    "description": "Human readable action summary"
+    "url": "optional full URL if navigate",
+    "description": "Ringkasan aksi dalam Bahasa Indonesia"
   },
   "detectedFinding": null
-}
-(If you spot a feature mismatch against the PRD or a functional bug right now, populate "detectedFinding" with { "pillar": "prd-compliance" | "functional", "severity": "high" | "medium", "title": "...", "description": "...", "expectedBehavior": "...", "actualBehavior": "...", "remediation": "...", "aiFixPrompt": "..." }, otherwise null).`;
+}`;
 
   return await aiProvider.generateStructured<AIDecisionResponse>(prompt);
 }
@@ -274,11 +364,34 @@ Return JSON ONLY:
 function buildHeuristicAction(
   stepNum: number,
   snapshot: PageDomSnapshot,
-  previousSteps: AgentStepRecord[]
+  previousSteps: AgentStepRecord[],
+  currentCase?: PlannedTestCase,
+  origin?: string
 ): AIDecisionResponse {
   const usedRefs = new Set(
     previousSteps.map((s) => s.action.ref).filter(Boolean)
   );
+
+  // If the current test case targets a specific non-root PRD route we are not yet on, navigate to it
+  if (
+    currentCase?.targetRoute &&
+    origin &&
+    currentCase.targetRoute.startsWith('/') &&
+    currentCase.targetRoute !== '/' &&
+    !snapshot.url.endsWith(currentCase.targetRoute)
+  ) {
+    const dest = `${origin}${currentCase.targetRoute}`;
+    if (!previousSteps.some((s) => s.action.url === dest)) {
+      return {
+        thought: `Mengikuti Test Case PRD "${currentCase.title}" dengan membuka route ${currentCase.targetRoute}.`,
+        action: {
+          type: 'navigate',
+          url: dest,
+          description: `Buka halaman PRD ${currentCase.targetRoute} (${currentCase.title})`,
+        },
+      };
+    }
+  }
 
   const unfilledInput = snapshot.elements.find(
     (el) =>
@@ -302,7 +415,7 @@ function buildHeuristicAction(
             : 'QA Autonomous Test';
 
     return {
-      thought: `Mengisi input field [${unfilledInput.ref}] (${unfilledInput.name || unfilledInput.text || unfilledInput.tag}) untuk menguji respons form.`,
+      thought: `Mengisi input field [${unfilledInput.ref}] (${unfilledInput.name || unfilledInput.text || unfilledInput.tag}) untuk menguji skenario ${currentCase?.title || 'halaman'}.`,
       action: {
         type: 'fill',
         ref: unfilledInput.ref,
@@ -326,9 +439,9 @@ function buildHeuristicAction(
       !usedRefs.has(el.ref)
   );
 
-  if (clickable && stepNum < 4) {
+  if (clickable && stepNum < 8) {
     return {
-      thought: `Mengklik elemen interaktif [${clickable.ref}] "${clickable.text}" untuk memverifikasi alur navigasi/submit.`,
+      thought: `Mengklik elemen interaktif [${clickable.ref}] "${clickable.text}" untuk memverifikasi alur ${currentCase?.title || 'navigasi'}.`,
       action: {
         type: 'click',
         ref: clickable.ref,

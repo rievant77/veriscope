@@ -65,12 +65,42 @@ Done.`;
     );
 
     expect(capturedBinary).toBe('agy');
-    expect(capturedArgs).toContain('--print');
     expect(capturedArgs).toContain('--disable-slash-commands');
     expect(capturedArgs).toContain('--model');
     expect(capturedArgs).toContain('gemini-2.5-pro');
+    // Crucial regression check: --print must carry the prompt via --print=<prompt>, never bare --print before another flag
+    expect(capturedArgs).not.toContain('--print');
+    expect(
+      capturedArgs.some(
+        (arg) =>
+          arg.startsWith('--print=') &&
+          arg.includes('Create a 2-step smoke test plan')
+      )
+    ).toBe(true);
     expect(res.status).toBe('ok');
     expect(res.steps).toEqual(['open page', 'verify title']);
+  });
+
+  it('caps oversized prompts in AgyAdapter so Windows CLI argument limits are never exceeded', async () => {
+    let capturedPromptArg = '';
+    const adapter = new AgyAdapter({
+      binaryOverride: 'agy',
+      commandRunner: async (_bin, args) => {
+        capturedPromptArg = args.find((a) => a.startsWith('--print=')) || '';
+        return {
+          stdout: JSON.stringify({ response: '{"ok":true}' }),
+          stderr: '',
+          exitCode: 0,
+        };
+      },
+    });
+
+    const hugePrompt = 'A'.repeat(60_000);
+    const res = await adapter.generateStructured<{ ok: boolean }>(hugePrompt);
+    expect(res.ok).toBe(true);
+    expect(capturedPromptArg.startsWith('--print=')).toBe(true);
+    expect(capturedPromptArg.length).toBeGreaterThan(100);
+    expect(capturedPromptArg.length).toBeLessThan(24_000);
   });
 
   it('handles non-zero CLI exit codes with a clear diagnostic error', async () => {

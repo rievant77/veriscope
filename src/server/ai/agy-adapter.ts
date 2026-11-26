@@ -14,6 +14,15 @@ export interface AgyAdapterOptions {
   timeoutMs?: number;
 }
 
+const MAX_WINDOWS_PROMPT_CHARS = 18_000;
+
+function capPromptForCli(prompt: string, maxChars = MAX_WINDOWS_PROMPT_CHARS): string {
+  if (prompt.length <= maxChars) return prompt;
+  const head = prompt.slice(0, Math.floor(maxChars * 0.7));
+  const tail = prompt.slice(-Math.floor(maxChars * 0.25));
+  return `${head}\n\n[... konten dipadatkan agar sesuai batas argumen CLI Windows ...]\n\n${tail}`;
+}
+
 export class AgyAdapter implements AIProvider {
   readonly id = 'agy' as const;
   readonly name = 'Antigravity CLI (agy)';
@@ -27,7 +36,7 @@ export class AgyAdapter implements AIProvider {
       options.model && options.model !== 'default' ? options.model : undefined;
     this.binaryOverride = options.binaryOverride;
     this.runner = options.commandRunner ?? defaultCommandRunner;
-    this.timeoutMs = options.timeoutMs ?? 90_000;
+    this.timeoutMs = options.timeoutMs ?? 120_000;
   }
 
   private getBinary(): string {
@@ -51,12 +60,11 @@ export class AgyAdapter implements AIProvider {
 
   async generateText(prompt: string, systemPrompt?: string): Promise<string> {
     const binary = this.getBinary();
-    const combinedPrompt = systemPrompt
-      ? `${systemPrompt}\n\n---\n\n${prompt}`
-      : prompt;
+    const combinedPrompt = capPromptForCli(
+      systemPrompt ? `${systemPrompt}\n\n---\n\n${prompt}` : prompt
+    );
 
     const args: string[] = [
-      '--print',
       '--disable-slash-commands',
       '--output-format',
       'text',
@@ -66,7 +74,8 @@ export class AgyAdapter implements AIProvider {
       args.push('--model', this.model);
     }
 
-    args.push(combinedPrompt);
+    // Attach prompt directly to --print=<prompt> so agy does not consume adjacent flags
+    args.push(`--print=${combinedPrompt}`);
 
     const result = await this.runner(binary, args, {
       timeoutMs: this.timeoutMs,
@@ -89,13 +98,12 @@ export class AgyAdapter implements AIProvider {
   ): Promise<T> {
     const binary = this.getBinary();
     const schemaInstruction =
-      'CRITICAL: Return ONLY valid JSON matching the requested structure. Do not wrap in conversational prose.';
-    const combinedPrompt = [systemPrompt, schemaInstruction, prompt]
-      .filter(Boolean)
-      .join('\n\n');
+      'CRITICAL: Return ONLY valid JSON matching the requested structure. Do not wrap in conversational prose or call external workspace tools.';
+    const combinedPrompt = capPromptForCli(
+      [systemPrompt, schemaInstruction, prompt].filter(Boolean).join('\n\n')
+    );
 
     const args: string[] = [
-      '--print',
       '--disable-slash-commands',
       '--output-format',
       'json',
@@ -109,7 +117,8 @@ export class AgyAdapter implements AIProvider {
       args.push('--json-schema', JSON.stringify(jsonSchema));
     }
 
-    args.push(combinedPrompt);
+    // Attach prompt directly to --print=<prompt> so agy parses flags cleanly
+    args.push(`--print=${combinedPrompt}`);
 
     const result = await this.runner(binary, args, {
       timeoutMs: this.timeoutMs,
