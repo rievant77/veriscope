@@ -71,7 +71,7 @@ Saat Anda mengarahkan opsi `--repo` ke direktori kode aplikasi target, VeriScope
 ## Instalasi
 
 ```bash
-git clone <url-repositori-anda>
+git clone https://github.com/rievant77/veriscope.git
 cd web-app-tester
 npm install
 ```
