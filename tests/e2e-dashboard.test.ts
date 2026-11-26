@@ -109,7 +109,10 @@ describe('End-to-End Dashboard UI & Autonomous Run Verification', () => {
       await page.getByRole('tab', { name: /2\. Laporan Bug/i }).click();
       await page.waitForTimeout(200);
       const bodyTextReport = await page.locator('body').innerText();
+      expect(bodyTextReport).toContain('VeriScope');
       expect(bodyTextReport).toContain('Kecepatan & Core Web Vitals');
+      expect(bodyTextReport).toContain('Laporan Hasil Pengujian PRD');
+      expect(bodyTextReport).toContain('Rekomendasi Peningkatan');
 
       if (fs.existsSync(artifactDir)) {
         await page.screenshot({

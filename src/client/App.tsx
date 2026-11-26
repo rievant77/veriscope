@@ -15,6 +15,7 @@ import { LiveRunnerView } from './components/LiveRunnerView.js';
 import { ReportDashboard } from './components/ReportDashboard.js';
 import { RemediationPanel } from './components/RemediationPanel.js';
 import { TestPlanView } from './components/TestPlanView.js';
+import { VeriScopeLogo } from './components/VeriScopeLogo.js';
 
 type ActiveTab = 'live' | 'report' | 'remediation' | 'plan';
 
@@ -331,14 +332,22 @@ export function App() {
       <header
         className="wat-panel rounded-none border-x-0 border-t-0 px-4 py-3 flex flex-wrap items-center justify-between gap-3"
       >
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="wat-coord">WAT // STUDIO</span>
-          <div className="font-bold text-base sm:text-lg tracking-tight">
-            Web-App-Tester
+        <div className="flex items-center gap-3">
+          <VeriScopeLogo size={36} />
+          <div className="flex flex-col">
+            <div className="flex items-center gap-2">
+              <span className="font-extrabold text-lg tracking-tight leading-none">
+                VeriScope
+              </span>
+              <span className="wat-coord">STUDIO</span>
+            </div>
+            <span
+              className="text-xs font-mono mt-0.5 hidden sm:inline"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              AUTONOMOUS WEB QA &amp; TELEMETRY STUDIO
+            </span>
           </div>
-          <span className="text-xs font-mono hidden sm:inline" style={{ color: 'var(--text-muted)' }}>
-            LOCAL AUTONOMOUS QA &amp; TELEMETRY INSTRUMENT
-          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -752,6 +761,7 @@ export function App() {
               healthScore={currentRun?.healthScore}
               summary={currentRun?.summary}
               performance={currentRun?.performance}
+              executionReport={currentRun?.executionReport}
               findings={findings}
             />
           )}

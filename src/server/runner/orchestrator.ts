@@ -342,6 +342,9 @@ export class TestOrchestrator {
         findings: savedFindings,
         performance: perfReport,
         codebaseSummary,
+        targetUrl: project.targetUrl,
+        testPlan: run.testPlan ?? testPlan,
+        stepsLog: run.stepsLog,
       });
 
       const completedRun =
@@ -349,9 +352,10 @@ export class TestOrchestrator {
           status: this.cancelledRuns.has(run.id) ? 'cancelled' : 'completed',
           healthScore: synthesis.healthScore,
           summary: synthesis.summary,
-          testPlan: run.testPlan,
+          testPlan: run.testPlan ?? testPlan,
           performance: perfReport,
           remediations: synthesis.remediations,
+          executionReport: synthesis.executionReport,
           stepsLog: run.stepsLog,
           generatedSpecPaths: run.generatedSpecPaths,
         }) ?? run;

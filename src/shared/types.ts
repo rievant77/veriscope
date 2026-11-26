@@ -162,6 +162,47 @@ export interface RemediationItem {
   codeSuggestion?: string;
 }
 
+export interface TestCaseExecutionResult {
+  id: string;
+  title: string;
+  pillar: TestPillar;
+  targetRoute: string;
+  status: 'passed' | 'failed' | 'not-run';
+  stepsExecuted: number;
+  observation: string;
+}
+
+export interface ExecutionRecommendation {
+  id: string;
+  category:
+    | 'prd-coverage'
+    | 'performance'
+    | 'ux-accessibility'
+    | 'security'
+    | 'reliability';
+  priority: 'high' | 'medium' | 'low';
+  title: string;
+  rationale: string;
+  suggestedAction: string;
+}
+
+export interface ExecutionReport {
+  executiveVerdict:
+    | 'PASS'
+    | 'PASS_WITH_RECOMMENDATIONS'
+    | 'NEEDS_ATTENTION'
+    | 'CRITICAL_FAILURE';
+  executiveNarrative: string;
+  totalCases: number;
+  passedCases: number;
+  failedCases: number;
+  notRunCases: number;
+  testedRoutes: string[];
+  untestedPrdRoutes: string[];
+  testCaseResults: TestCaseExecutionResult[];
+  recommendations: ExecutionRecommendation[];
+}
+
 export interface AgentStepRecord {
   stepNumber: number;
   timestamp: string;
@@ -197,6 +238,7 @@ export interface TestRun {
   testPlan?: TestPlan;
   performance?: PerformanceReport;
   remediations?: RemediationItem[];
+  executionReport?: ExecutionReport;
   stepsLog?: AgentStepRecord[];
   generatedSpecPaths?: string[];
   createdAt: string;
@@ -221,6 +263,7 @@ export interface CompleteRunInput {
   testPlan?: TestPlan;
   performance?: PerformanceReport;
   remediations?: RemediationItem[];
+  executionReport?: ExecutionReport;
   stepsLog?: AgentStepRecord[];
   generatedSpecPaths?: string[];
 }

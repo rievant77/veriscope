@@ -60,6 +60,7 @@ export class AppDatabase {
         test_plan_json TEXT,
         performance_json TEXT,
         remediations_json TEXT,
+        execution_report_json TEXT,
         steps_log_json TEXT,
         generated_specs_json TEXT,
         created_at TEXT NOT NULL,
@@ -95,6 +96,14 @@ export class AppDatabase {
     }
     if (!colNames.has('custom_api_key')) {
       this.db.exec('ALTER TABLE projects ADD COLUMN custom_api_key TEXT');
+    }
+
+    const runCols = this.db
+      .prepare('PRAGMA table_info(test_runs)')
+      .all() as Array<{ name: string }>;
+    const runColNames = new Set(runCols.map((c) => c.name));
+    if (!runColNames.has('execution_report_json')) {
+      this.db.exec('ALTER TABLE test_runs ADD COLUMN execution_report_json TEXT');
     }
   }
 
@@ -262,6 +271,7 @@ export class AppDatabase {
         test_plan_json = COALESCE(?, test_plan_json),
         performance_json = ?,
         remediations_json = ?,
+        execution_report_json = ?,
         steps_log_json = ?,
         generated_specs_json = ?,
         completed_at = ?
@@ -275,6 +285,7 @@ export class AppDatabase {
       input.testPlan ? JSON.stringify(input.testPlan) : null,
       input.performance ? JSON.stringify(input.performance) : null,
       input.remediations ? JSON.stringify(input.remediations) : null,
+      input.executionReport ? JSON.stringify(input.executionReport) : null,
       input.stepsLog ? JSON.stringify(input.stepsLog) : null,
       input.generatedSpecPaths ? JSON.stringify(input.generatedSpecPaths) : null,
       now,
@@ -445,6 +456,9 @@ export class AppDatabase {
       testPlan: row.test_plan_json ? JSON.parse(String(row.test_plan_json)) : undefined,
       performance: row.performance_json ? JSON.parse(String(row.performance_json)) : undefined,
       remediations: row.remediations_json ? JSON.parse(String(row.remediations_json)) : undefined,
+      executionReport: row.execution_report_json
+        ? JSON.parse(String(row.execution_report_json))
+        : undefined,
       stepsLog: row.steps_log_json ? JSON.parse(String(row.steps_log_json)) : undefined,
       generatedSpecPaths: row.generated_specs_json ? JSON.parse(String(row.generated_specs_json)) : undefined,
       createdAt: String(row.created_at),

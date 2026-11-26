@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type {
+  ExecutionReport,
   Finding,
   PerformanceReport,
   TestPillar,
@@ -9,6 +10,7 @@ interface ReportDashboardProps {
   healthScore?: number;
   summary?: string;
   performance?: PerformanceReport;
+  executionReport?: ExecutionReport;
   findings: Finding[];
 }
 
@@ -16,6 +18,7 @@ export function ReportDashboard({
   healthScore,
   summary,
   performance,
+  executionReport,
   findings,
 }: ReportDashboardProps) {
   const [selectedPillar, setSelectedPillar] = useState<TestPillar | 'all'>('all');
@@ -38,25 +41,33 @@ export function ReportDashboard({
 
   const scoreValue = typeof healthScore === 'number' ? healthScore : 0;
   const scoreVerdict =
-    typeof healthScore !== 'number'
-      ? 'MENUNGGU DATA'
-      : healthScore >= 85
-        ? 'KONDISI PRIMA'
-        : healthScore >= 65
+    executionReport?.executiveVerdict === 'PASS'
+      ? 'LULUS SEMPURNA'
+      : executionReport?.executiveVerdict === 'PASS_WITH_RECOMMENDATIONS'
+        ? 'LULUS + REKOMENDASI'
+        : executionReport?.executiveVerdict === 'NEEDS_ATTENTION'
           ? 'PERLU PERBAIKAN'
-          : 'RISIKO TINGGI';
+          : executionReport?.executiveVerdict === 'CRITICAL_FAILURE'
+            ? 'RISIKO KRITIS'
+            : typeof healthScore !== 'number'
+              ? 'MENUNGGU DATA'
+              : healthScore >= 85
+                ? 'KONDISI PRIMA'
+                : healthScore >= 65
+                  ? 'PERLU PERBAIKAN'
+                  : 'RISIKO TINGGI';
 
   return (
     <div className="space-y-6">
       {/* RHYTHM 3 Asymmetric Hero Diagnostic + Core Web Vitals Calibration Deck */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left 4 cols: Flagship Health Gauge & Severity Distribution */}
+        {/* Left 4 cols: Flagship Health Gauge & Executive Verdict */}
         <section
           aria-label="Skor Kesehatan Aplikasi"
           className="lg:col-span-4 wat-panel-flagship p-5 flex flex-col justify-between space-y-4"
         >
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="wat-coord">02.A / HEALTH INDEX</span>
               <span
                 className={
@@ -98,8 +109,9 @@ export function ReportDashboard({
             </div>
 
             <p className="text-sm m-0 pt-1" style={{ color: 'var(--text-muted)' }}>
-              {summary ||
-                'Jalankan sesi pengujian otonom untuk menghitung indeks kesehatan aplikasi dan audit 5 pilar.'}
+              {executionReport?.executiveNarrative ||
+                summary ||
+                'Jalankan sesi pengujian otonom untuk menghitung indeks kesehatan aplikasi, laporan pengujian PRD, dan rekomendasi peningkatan.'}
             </p>
           </div>
 
@@ -330,14 +342,190 @@ export function ReportDashboard({
         </section>
       </div>
 
-      {/* Findings Matrix with Visual Hierarchy between High-Priority & Supporting Items (R-14) */}
+      {/* 02.C & 02.D: Test Execution Report Matrix + Proactive Recommendations */}
+      {executionReport && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* 02.C: Laporan Hasil Pengujian PRD & Cakupan Rute (7 cols) */}
+          <section
+            aria-label="Laporan Hasil Pengujian PRD dan Cakupan Rute"
+            className="lg:col-span-7 wat-panel p-5 space-y-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--border-color)' }}>
+              <div className="flex items-center gap-2.5">
+                <span className="wat-coord">02.C</span>
+                <div>
+                  <h2 className="wat-section-title m-0">
+                    Laporan Hasil Pengujian PRD &amp; Cakupan Rute
+                  </h2>
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    Ringkasan eksekusi setiap kasus uji PRD beserta observasi nyata di browser
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 text-xs font-mono">
+                <span className="wat-chip-pass">
+                  {executionReport.passedCases} LULUS
+                </span>
+                {executionReport.failedCases > 0 && (
+                  <span className="wat-chip-crit">
+                    {executionReport.failedCases} GAGAL
+                  </span>
+                )}
+                {executionReport.notRunCases > 0 && (
+                  <span className="wat-coord">
+                    {executionReport.notRunCases} BELUM DIUJI
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* Route Coverage Summary */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="wat-subtle p-3 space-y-1.5">
+                <div className="font-bold uppercase" style={{ color: 'var(--text-muted)' }}>
+                  Route Terverifikasi ({executionReport.testedRoutes.length})
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {executionReport.testedRoutes.map((route) => (
+                    <span key={route} className="wat-chip-pass font-mono">
+                      {route}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              <div className="wat-subtle p-3 space-y-1.5">
+                <div className="font-bold uppercase" style={{ color: 'var(--text-muted)' }}>
+                  Route PRD Belum Dikunjungi ({executionReport.untestedPrdRoutes.length})
+                </div>
+                {executionReport.untestedPrdRoutes.length === 0 ? (
+                  <div style={{ color: 'var(--text-muted)' }}>
+                    Seluruh route utama pada PRD telah dikunjungi.
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {executionReport.untestedPrdRoutes.slice(0, 8).map((route) => (
+                      <span key={route} className="wat-chip-warn font-mono">
+                        {route}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Test Case Execution Matrix */}
+            {executionReport.testCaseResults.length > 0 && (
+              <div className="space-y-2.5 max-h-[420px] overflow-y-auto pr-1">
+                {executionReport.testCaseResults.map((tc, idx) => (
+                  <article key={tc.id} className="wat-subtle p-3 text-xs space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="wat-coord">
+                          TC-{String(idx + 1).padStart(2, '0')}
+                        </span>
+                        <span
+                          className={
+                            tc.status === 'passed'
+                              ? 'wat-chip-pass uppercase'
+                              : tc.status === 'failed'
+                                ? 'wat-chip-crit uppercase'
+                                : 'wat-chip-warn uppercase'
+                          }
+                        >
+                          {tc.status === 'passed'
+                            ? 'LULUS'
+                            : tc.status === 'failed'
+                              ? 'GAGAL'
+                              : 'BELUM DIUJI'}
+                        </span>
+                        <span className="font-bold text-sm">{tc.title}</span>
+                      </div>
+                      <span className="wat-coord">{tc.targetRoute}</span>
+                    </div>
+                    <div style={{ color: 'var(--text-muted)' }}>
+                      <strong>Observasi:</strong> {tc.observation}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* 02.D: Rekomendasi Peningkatan & Saran Proaktif (5 cols) */}
+          <section
+            aria-label="Rekomendasi Peningkatan dan Saran Proaktif"
+            className="lg:col-span-5 wat-panel-flagship p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--border-color)' }}>
+              <div className="flex items-center gap-2.5">
+                <span className="wat-coord">02.D</span>
+                <div>
+                  <h2 className="wat-section-title m-0">
+                    Rekomendasi Peningkatan ({executionReport.recommendations.length})
+                  </h2>
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    Saran proaktif untuk kualitas, cakupan PRD, keamanan, &amp; performa
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {executionReport.recommendations.length === 0 ? (
+              <div className="wat-subtle p-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                Belum ada rekomendasi tambahan pada sesi ini.
+              </div>
+            ) : (
+              <div className="space-y-3 max-h-[540px] overflow-y-auto pr-1">
+                {executionReport.recommendations.map((rec, idx) => (
+                  <article key={rec.id} className="wat-subtle p-3.5 space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="wat-coord">
+                        R-{String(idx + 1).padStart(2, '0')}
+                      </span>
+                      <span
+                        className={
+                          rec.priority === 'high'
+                            ? 'wat-chip-crit uppercase'
+                            : rec.priority === 'medium'
+                              ? 'wat-chip-warn uppercase'
+                              : 'wat-chip-pass uppercase'
+                        }
+                      >
+                        {rec.priority}
+                      </span>
+                      <span className="wat-coord uppercase">{rec.category}</span>
+                    </div>
+                    <h3 className="text-sm font-bold m-0">{rec.title}</h3>
+                    <p className="m-0" style={{ color: 'var(--text-muted)' }}>
+                      {rec.rationale}
+                    </p>
+                    <div
+                      className="p-2.5 rounded border"
+                      style={{
+                        backgroundColor: 'var(--bg-panel)',
+                        borderColor: 'var(--border-color)',
+                      }}
+                    >
+                      <strong>Saran Tindakan:</strong> {rec.suggestedAction}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* 02.E: Findings Matrix with Visual Hierarchy between High-Priority & Supporting Items (R-14) */}
       <section
         aria-label="Daftar Laporan Bug dan Ketidaksesuaian Fitur"
         className="wat-panel p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b" style={{ borderColor: 'var(--border-color)' }}>
           <div className="flex items-center gap-2.5">
-            <span className="wat-coord">02.C</span>
+            <span className="wat-coord">02.E</span>
             <div>
               <h2 className="wat-section-title m-0">
                 Matriks Temuan Bug &amp; Ketidaksesuaian Fitur ({filteredFindings.length})
@@ -420,12 +608,12 @@ export function ReportDashboard({
 
         {filteredFindings.length === 0 ? (
           <div className="wat-subtle p-8 text-center space-y-2">
-            <div className="wat-coord inline-block">ZERO DEFECTS IN FILTER</div>
+            <div className="wat-chip-pass inline-block">0 DEFECTS DETECTED</div>
             <div className="font-bold text-sm">
-              Tidak Ada Temuan pada Kategori Ini
+              Tidak Ditemukan Bug atau Error pada Kategori Ini
             </div>
             <p className="text-xs m-0" style={{ color: 'var(--text-muted)' }}>
-              Pilih kategori filter lain di atas atau jalankan sesi pengujian baru terhadap aplikasi target.
+              Tinjau bagian <strong>02.C Laporan Hasil Pengujian PRD</strong> dan <strong>02.D Rekomendasi Peningkatan</strong> di atas untuk melihat rincian hasil pengujian dan saran optimasi.
             </p>
           </div>
         ) : (

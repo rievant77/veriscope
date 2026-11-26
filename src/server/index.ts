@@ -7,6 +7,7 @@ import { detectInstalledProviders } from './ai/provider.js';
 import { CustomOpenAIApiAdapter } from './ai/custom-api-adapter.js';
 import { TestOrchestrator } from './runner/orchestrator.js';
 import { exportRunReports } from './reporting/exporter.js';
+import { synthesizeRemediationAndScore } from './reporting/synthesizer.js';
 import { BrowserController } from './browser/controller.js';
 import type { CreateProjectInput } from '../shared/types.js';
 
@@ -225,6 +226,18 @@ export function createAppServer(options: AppServerOptions = {}) {
     if (!run) return c.json({ error: 'Run not found' }, 404);
     const findings = db.getFindingsByRun(runId);
 
+    // Backfill rich ExecutionReport & proactive recommendations for previously completed runs
+    if (run.status === 'completed' && !run.executionReport) {
+      const synthesized = synthesizeRemediationAndScore({
+        findings,
+        performance: run.performance,
+        targetUrl: run.targetUrl,
+        testPlan: run.testPlan,
+        stepsLog: run.stepsLog,
+      });
+      run.executionReport = synthesized.executionReport;
+    }
+
     let generatedSpecCode = '';
     if (run.generatedSpecPaths?.[0] && fs.existsSync(run.generatedSpecPaths[0])) {
       generatedSpecCode = fs.readFileSync(run.generatedSpecPaths[0], 'utf8');
@@ -403,7 +416,9 @@ export function createAppServer(options: AppServerOptions = {}) {
               ? 'application/javascript; charset=utf-8'
               : ext === '.css'
                 ? 'text/css; charset=utf-8'
-                : 'application/octet-stream';
+                : ext === '.svg'
+                  ? 'image/svg+xml'
+                  : 'application/octet-stream';
         return new Response(fs.readFileSync(candidate), {
           headers: { 'Content-Type': mime },
         });
