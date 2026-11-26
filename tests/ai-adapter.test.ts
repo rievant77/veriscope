@@ -1,0 +1,100 @@
+import { describe, it, expect } from 'vitest';
+import {
+  extractJsonFromOutput,
+  detectInstalledProviders,
+  createAIProvider,
+} from '../src/server/ai/provider.js';
+import { AgyAdapter } from '../src/server/ai/agy-adapter.js';
+
+describe('Multi-CLI & Local AI Adapter Layer', () => {
+  it('extracts structured JSON from noisy CLI output with ANSI codes and markdown fences', () => {
+    const noisyOutput = `\u001b[33mWarning: experimental flag enabled\u001b[0m
+Loading session...
+\`\`\`json
+{
+  "thought": "Clicking login submit button",
+  "action": {
+    "type": "click",
+    "ref": "wat-3",
+    "description": "Click Login"
+  }
+}
+\`\`\`
+Done.`;
+
+    const parsed = extractJsonFromOutput<{ thought: string; action: { type: string; ref: string } }>(noisyOutput);
+    expect(parsed.thought).toBe('Clicking login submit button');
+    expect(parsed.action.type).toBe('click');
+    expect(parsed.action.ref).toBe('wat-3');
+  });
+
+  it('extracts JSON when wrapped in a CLI envelope like {"response": "..."} or {"result": "..."}', () => {
+    const envelopeOutput = JSON.stringify({
+      result: 'Here is the plan:\n{"projectOverview":"Shop App","features":[]}',
+    });
+    const parsed = extractJsonFromOutput<{ projectOverview: string; features: unknown[] }>(envelopeOutput);
+    expect(parsed.projectOverview).toBe('Shop App');
+    expect(Array.isArray(parsed.features)).toBe(true);
+  });
+
+  it('constructs AgyAdapter command arguments inheriting CLI authentication and parses response', async () => {
+    let capturedBinary = '';
+    let capturedArgs: string[] = [];
+
+    const mockRunner = async (binary: string, args: string[]) => {
+      capturedBinary = binary;
+      capturedArgs = args;
+      return {
+        stdout: JSON.stringify({ status: 'ok', steps: ['open page', 'verify title'] }),
+        stderr: '',
+        exitCode: 0,
+      };
+    };
+
+    const adapter = new AgyAdapter({
+      model: 'gemini-2.5-pro',
+      binaryOverride: 'agy',
+      commandRunner: mockRunner,
+    });
+
+    const res = await adapter.generateStructured<{ status: string; steps: string[] }>(
+      'Create a 2-step smoke test plan',
+      { type: 'object', properties: { status: { type: 'string' } } }
+    );
+
+    expect(capturedBinary).toBe('agy');
+    expect(capturedArgs).toContain('--print');
+    expect(capturedArgs).toContain('--disable-slash-commands');
+    expect(capturedArgs).toContain('--model');
+    expect(capturedArgs).toContain('gemini-2.5-pro');
+    expect(res.status).toBe('ok');
+    expect(res.steps).toEqual(['open page', 'verify title']);
+  });
+
+  it('handles non-zero CLI exit codes with a clear diagnostic error', async () => {
+    const adapter = new AgyAdapter({
+      binaryOverride: 'agy',
+      commandRunner: async () => ({
+        stdout: '',
+        stderr: 'Error: Not authenticated. Run agy to sign in.',
+        exitCode: 1,
+      }),
+    });
+
+    await expect(
+      adapter.generateText('Hello')
+    ).rejects.toThrow(/Not authenticated/);
+  });
+
+  it('detects installed providers on the host system with agy as the default provider', async () => {
+    const providers = await detectInstalledProviders();
+    expect(providers.length).toBeGreaterThanOrEqual(4);
+    const agy = providers.find((p) => p.id === 'agy');
+    expect(agy).toBeDefined();
+    expect(agy?.isDefault).toBe(true);
+    expect(agy?.available).toBe(true);
+
+    const instance = createAIProvider('agy');
+    expect(instance.id).toBe('agy');
+  });
+});

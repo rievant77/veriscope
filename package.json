@@ -1,0 +1,45 @@
+{
+  "name": "web-app-tester",
+  "version": "1.0.0",
+  "description": "Offline AI-powered autonomous web testing platform with CLI auth (Antigravity agy default), Playwright Dual-Mode (Managed + CDP), 5-Pillar Auditing, and Actionable Remediation Reports",
+  "type": "module",
+  "bin": {
+    "web-tester": "./bin/web-tester.ts"
+  },
+  "scripts": {
+    "dev": "concurrently -k \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "tsx watch src/server/main.ts",
+    "dev:client": "vite",
+    "start": "tsx src/server/main.ts",
+    "cli": "tsx bin/web-tester.ts",
+    "build": "vite build && tsc --noEmit",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.8",
+    "@playwright/test": "^1.51.0",
+    "commander": "^13.1.0",
+    "hono": "^4.7.2",
+    "lucide-react": "^0.475.0",
+    "playwright": "^1.51.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "ws": "^8.18.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.0.9",
+    "@types/node": "^22.13.5",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@types/ws": "^8.5.14",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "tailwindcss": "^4.0.9",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.7"
+  }
+}
