@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type {
   StandardizedPRD,
   PlannedTestCase,
@@ -6,6 +8,42 @@ import type {
 } from '../../shared/types.js';
 import type { AIProvider } from '../ai/provider.js';
 import type { CodebaseSummary } from './code-scanner.js';
+
+/**
+ * Resolves PRD / test instructions from an explicit Markdown/Text file path,
+ * an inline string, or an inline string that points to an existing .md/.markdown/.txt file on disk.
+ */
+export function resolvePrdInstructionInput(
+  inlineTextOrPath?: string,
+  explicitFilePath?: string
+): string | undefined {
+  const parts: string[] = [];
+
+  if (explicitFilePath && explicitFilePath.trim()) {
+    const resolvedFile = path.resolve(explicitFilePath.trim());
+    if (!fs.existsSync(resolvedFile) || !fs.statSync(resolvedFile).isFile()) {
+      throw new Error(`File instruksi PRD tidak ditemukan: ${resolvedFile}`);
+    }
+    parts.push(fs.readFileSync(resolvedFile, 'utf8').trim());
+  }
+
+  if (inlineTextOrPath && inlineTextOrPath.trim()) {
+    const candidate = inlineTextOrPath.trim();
+    const looksLikeFile = /\.(md|markdown|txt)$/i.test(candidate) && !candidate.includes('\n');
+    if (looksLikeFile) {
+      const resolvedCandidate = path.resolve(candidate);
+      if (fs.existsSync(resolvedCandidate) && fs.statSync(resolvedCandidate).isFile()) {
+        parts.push(fs.readFileSync(resolvedCandidate, 'utf8').trim());
+      } else {
+        parts.push(candidate);
+      }
+    } else {
+      parts.push(candidate);
+    }
+  }
+
+  return parts.length > 0 ? parts.join('\n\n') : undefined;
+}
 
 export interface GeneratePlanOptions {
   targetUrl: string;

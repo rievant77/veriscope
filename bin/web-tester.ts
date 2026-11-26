@@ -4,6 +4,7 @@ import { serve } from '@hono/node-server';
 import type { Server as HttpServer } from 'node:http';
 import { detectInstalledProviders } from '../src/server/ai/provider.js';
 import { createAppServer } from '../src/server/index.js';
+import { resolvePrdInstructionInput } from '../src/server/context/prd-generator.js';
 import type { AIProviderType, BrowserMode, TestPillar } from '../src/shared/types.js';
 
 const program = new Command();
@@ -59,7 +60,8 @@ program
   .requiredOption('-u, --url <url>', 'Target web application URL to test')
   .option('-n, --name <name>', 'Project name', 'CLI Autonomous Test')
   .option('-r, --repo <path>', 'Optional local target source code directory (100% Read-Only)')
-  .option('--prd <text>', 'Expected features or PRD text description')
+  .option('--prd <textOrFile>', 'Expected features text or path to a .md instruction file')
+  .option('--prd-file <file>', 'Path to a Markdown (.md) or text (.txt) instruction file')
   .option(
     '--provider <provider>',
     'AI provider (agy | claude | gemini | codex | ollama | lmstudio)',
@@ -79,6 +81,7 @@ program
       name: string;
       repo?: string;
       prd?: string;
+      prdFile?: string;
       provider: AIProviderType;
       model: string;
       mode: BrowserMode;
@@ -95,11 +98,13 @@ program
           'ui-security',
         ];
 
+        const resolvedPrd = resolvePrdInstructionInput(opts.prd, opts.prdFile);
+
         const project = db.createProject({
           name: opts.name,
           targetUrl: opts.url,
           repoPath: opts.repo,
-          prdText: opts.prd,
+          prdText: resolvedPrd,
           aiProvider: opts.provider,
           aiModel: opts.model,
           browserMode: opts.mode,

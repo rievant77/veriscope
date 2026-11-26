@@ -40,6 +40,7 @@ export function App() {
   const [liveTelemetry, setLiveTelemetry] = useState<TelemetrySummary | null>(null);
   const [livePlan, setLivePlan] = useState<TestPlan | undefined>(undefined);
   const [loadingError, setLoadingError] = useState('');
+  const [quickUploadStatus, setQuickUploadStatus] = useState('');
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId) ?? null;
 
@@ -239,6 +240,39 @@ export function App() {
     setPhaseText('Dibatalkan oleh pengguna');
   };
 
+  const handleQuickPrdUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    if (!file || !selectedProject) return;
+    setLoadingError('');
+    setQuickUploadStatus('');
+
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('projectId', selectedProject.id);
+
+      const res = await fetch('/api/prd/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = (await res.json()) as {
+        fileName?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || 'Gagal mengunggah file instruksi .md');
+      }
+      await fetchInitialData();
+      setQuickUploadStatus(`Instruksi "${data.fileName || file.name}" berhasil dimuat.`);
+    } catch (err) {
+      setLoadingError(err instanceof Error ? err.message : String(err));
+    } finally {
+      e.target.value = '';
+    }
+  };
+
   const defaultAgy = providers.find((p) => p.id === 'agy');
 
   return (
@@ -352,6 +386,36 @@ export function App() {
                 {selectedProject.repoPath && (
                   <div className="font-mono break-all">
                     <strong>Repo (Read-Only):</strong> {selectedProject.repoPath}
+                  </div>
+                )}
+                <div>
+                  <strong>Instruksi / PRD:</strong>{' '}
+                  {selectedProject.prdText
+                    ? `${selectedProject.prdText.length} karakter aktif`
+                    : 'Belum diatur (Eksplorasi otomatis)'}
+                </div>
+              </div>
+            )}
+
+            {selectedProject && (
+              <div className="pt-1">
+                <label
+                  htmlFor="quick-prd-upload"
+                  className="wat-btn-secondary w-full text-xs inline-flex items-center justify-center cursor-pointer"
+                >
+                  Upload File Instruksi (.md / .txt)
+                </label>
+                <input
+                  id="quick-prd-upload"
+                  name="quickPrdFile"
+                  type="file"
+                  accept=".md,.markdown,.txt,text/markdown,text/plain"
+                  onChange={handleQuickPrdUpload}
+                  className="sr-only"
+                />
+                {quickUploadStatus && (
+                  <div className="text-xs mt-1.5 p-2 wat-subtle font-mono" role="status">
+                    {quickUploadStatus}
                   </div>
                 )}
               </div>

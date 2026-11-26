@@ -6,7 +6,10 @@ import {
   scanTargetCodebaseReadOnly,
   assertSafeOutputWrite,
 } from '../src/server/context/code-scanner.js';
-import { generateStandardizedPRDAndPlan } from '../src/server/context/prd-generator.js';
+import {
+  generateStandardizedPRDAndPlan,
+  resolvePrdInstructionInput,
+} from '../src/server/context/prd-generator.js';
 import type { AIProvider } from '../src/server/ai/provider.js';
 
 describe('Read-Only Target Codebase Scanner & PRD Generator', () => {
@@ -131,5 +134,22 @@ describe('Read-Only Target Codebase Scanner & PRD Generator', () => {
     expect(plan.prd.features).toHaveLength(1);
     expect(plan.testCases.length).toBeGreaterThanOrEqual(1);
     expect(plan.testCases[0].targetRoute).toBe('/login');
+  });
+
+  it('loads test instructions from a .md file via resolvePrdInstructionInput', () => {
+    const mdFilePath = path.join(tempTargetRepo, 'instruksi-pengujian.md');
+    fs.writeFileSync(
+      mdFilePath,
+      '# Instruksi Pengujian Checkout\n1. Pastikan form voucher diskon tampil.\n2. Cek tombol bayar.',
+      'utf8'
+    );
+
+    const loadedFromFileArg = resolvePrdInstructionInput(undefined, mdFilePath);
+    expect(loadedFromFileArg).toContain('# Instruksi Pengujian Checkout');
+    expect(loadedFromFileArg).toContain('form voucher diskon');
+
+    // Also auto-detects when the first argument itself is a path to an existing .md file
+    const loadedAuto = resolvePrdInstructionInput(mdFilePath);
+    expect(loadedAuto).toContain('Instruksi Pengujian Checkout');
   });
 });

@@ -98,6 +98,58 @@ export function createAppServer(options: AppServerOptions = {}) {
     return c.json({ project: updated });
   });
 
+  // 2b. Upload Markdown (.md / .markdown / .txt) instruction file
+  app.post('/api/prd/upload', async (c) => {
+    const body = await c.req.parseBody();
+    const uploadedFile = body['file'];
+    const projectId = typeof body['projectId'] === 'string' ? body['projectId'] : undefined;
+    const mode = typeof body['mode'] === 'string' ? body['mode'] : 'replace';
+
+    if (!uploadedFile || typeof uploadedFile === 'string') {
+      return c.json({ error: 'File instruksi (.md / .txt) wajib diunggah' }, 400);
+    }
+
+    const fileName = uploadedFile.name || 'instructions.md';
+    if (!/\.(md|markdown|txt)$/i.test(fileName)) {
+      return c.json(
+        { error: 'Format file tidak didukung. Gunakan file .md, .markdown, atau .txt' },
+        400
+      );
+    }
+
+    const content = (await uploadedFile.text()).trim();
+    if (!content) {
+      return c.json({ error: 'File instruksi kosong' }, 400);
+    }
+
+    // Persist uploaded instruction file in data/instructions/
+    const instructionsDir = path.join(dataDir, 'instructions');
+    fs.mkdirSync(instructionsDir, { recursive: true });
+    const safeName = `${Date.now()}-${fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+    const savedPath = path.join(instructionsDir, safeName);
+    fs.writeFileSync(savedPath, content, 'utf8');
+
+    let updatedProject = undefined;
+    if (projectId) {
+      const existing = db.getProject(projectId);
+      if (existing) {
+        const mergedPrd =
+          mode === 'append' && existing.prdText
+            ? `${existing.prdText}\n\n<!-- File: ${fileName} -->\n${content}`
+            : content;
+        updatedProject = db.updateProject(projectId, { prdText: mergedPrd }) ?? undefined;
+      }
+    }
+
+    return c.json({
+      fileName,
+      content,
+      byteLength: Buffer.byteLength(content, 'utf8'),
+      savedPath,
+      project: updatedProject,
+    });
+  });
+
   // 3. Test Runs endpoints
   app.get('/api/runs', (c) => {
     const projectId = c.req.query('projectId');

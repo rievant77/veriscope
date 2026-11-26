@@ -149,11 +149,28 @@ describe('End-to-End Dashboard UI & Autonomous Run Verification', () => {
         .getAttribute('content');
       expect(['light', 'dark', 'light dark']).toContain(schemeAfterToggle);
 
-      // Test + Proyek Baru native <dialog> modal open and close
+      // Test + Proyek Baru native <dialog> modal open, .md file upload, and close
       await page.getByRole('button', { name: /\+ Proyek Baru/i }).click();
       expect(await page.locator('dialog').getAttribute('open')).not.toBeNull();
+
+      const sampleMdPath = path.join(tempDataDir, 'sample-instruksi.md');
+      fs.writeFileSync(
+        sampleMdPath,
+        '# Instruksi Tes Upload\n1. Cek halaman produk\n2. Cek keranjang belanja',
+        'utf8'
+      );
+      await page.locator('#proj-prd-file').setInputFiles(sampleMdPath);
+      await page.waitForTimeout(200);
+      const prdTextareaValue = await page.locator('#proj-prd').inputValue();
+      expect(prdTextareaValue).toContain('# Instruksi Tes Upload');
+
       await page.getByRole('button', { name: 'Batal' }).click();
       expect(await page.locator('dialog').getAttribute('open')).toBeNull();
+
+      // Test quick .md upload directly from the left project card
+      await page.locator('#quick-prd-upload').setInputFiles(sampleMdPath);
+      await page.waitForTimeout(250);
+      expect(await page.locator('body').innerText()).toContain('sample-instruksi.md');
 
       // Test Mobile Breakpoint (390x844) for zero horizontal overflow
       await page.setViewportSize({ width: 390, height: 844 });

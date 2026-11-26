@@ -68,6 +68,7 @@ export function ProjectSetupModal({
     'performance',
     'ui-security',
   ]);
+  const [uploadedFileName, setUploadedFileName] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -99,6 +100,7 @@ export function ProjectSetupModal({
         'ui-security',
       ]);
     }
+    setUploadedFileName('');
     setErrorMsg('');
   }, [editingProject, isOpen]);
 
@@ -117,6 +119,56 @@ export function ProjectSetupModal({
     setPillars((prev) =>
       prev.includes(id) ? prev.filter((p) => p !== id) : [...prev, id]
     );
+  };
+
+  const handleMarkdownFileUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    setErrorMsg('');
+
+    try {
+      const chunks: string[] = [];
+      const names: string[] = [];
+      for (const file of Array.from(files)) {
+        if (!/\.(md|markdown|txt)$/i.test(file.name)) {
+          setErrorMsg(
+            `Format "${file.name}" tidak didukung. Gunakan file .md, .markdown, atau .txt.`
+          );
+          return;
+        }
+        const formData = new FormData();
+        formData.append('file', file);
+        const res = await fetch('/api/prd/upload', {
+          method: 'POST',
+          body: formData,
+        });
+        if (!res.ok) {
+          const text = await file.text();
+          chunks.push(text.trim());
+        } else {
+          const data = (await res.json()) as { content: string };
+          chunks.push(data.content);
+        }
+        names.push(file.name);
+      }
+
+      setUploadedFileName(names.join(', '));
+      setPrdText((prev) =>
+        prev.trim()
+          ? `${prev.trim()}\n\n${chunks.join('\n\n')}`
+          : chunks.join('\n\n')
+      );
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Gagal membaca file instruksi Markdown (.md).'
+      );
+    } finally {
+      e.target.value = '';
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -204,8 +256,12 @@ export function ProjectSetupModal({
             </label>
             <input
               id="proj-url"
+              name="targetUrl"
               type="url"
               required
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={targetUrl}
               onChange={(e) => setTargetUrl(e.target.value)}
               placeholder="http://localhost:3000"
@@ -220,7 +276,11 @@ export function ProjectSetupModal({
           </label>
           <input
             id="proj-repo"
+            name="repoPath"
             type="text"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
             value={repoPath}
             onChange={(e) => setRepoPath(e.target.value)}
             placeholder="D:/PROJECTS/WEB/nama-aplikasi"
@@ -228,17 +288,57 @@ export function ProjectSetupModal({
           />
         </div>
 
-        <div>
-          <label htmlFor="proj-prd" className="block text-sm font-medium mb-1">
-            Spesifikasi Fitur / PRD (Opsional, untuk Deteksi Ketidaksesuaian Fitur)
-          </label>
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label htmlFor="proj-prd" className="block text-sm font-medium">
+              Instruksi Pengujian / Spesifikasi Fitur PRD (.md / Teks)
+            </label>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label
+                htmlFor="proj-prd-file"
+                className="wat-btn-secondary text-xs inline-flex items-center cursor-pointer"
+              >
+                Upload File Instruksi (.md / .txt)
+              </label>
+              <input
+                id="proj-prd-file"
+                name="prdFile"
+                type="file"
+                accept=".md,.markdown,.txt,text/markdown,text/plain"
+                multiple
+                onChange={handleMarkdownFileUpload}
+                className="sr-only"
+              />
+              {prdText && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPrdText('');
+                    setUploadedFileName('');
+                  }}
+                  className="wat-btn-secondary text-xs"
+                >
+                  Bersihkan
+                </button>
+              )}
+            </div>
+          </div>
+
+          {uploadedFileName && (
+            <div className="text-xs px-2.5 py-1.5 wat-subtle font-mono" role="status">
+              File instruksi dimuat: <strong>{uploadedFileName}</strong> ({prdText.length} karakter)
+            </div>
+          )}
+
           <textarea
             id="proj-prd"
-            rows={3}
+            name="prdText"
+            rows={4}
             value={prdText}
             onChange={(e) => setPrdText(e.target.value)}
-            placeholder="Tuliskan daftar fitur yang seharusnya ada, alur login/checkout, atau aturan bisnis..."
-            className="wat-input text-sm"
+            placeholder="Upload file .md di atas atau ketik langsung daftar fitur, skenario pengujian, dan aturan bisnis..."
+            className="wat-input text-sm font-mono"
           />
         </div>
 

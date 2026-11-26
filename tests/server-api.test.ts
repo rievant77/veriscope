@@ -61,4 +61,34 @@ describe('Hono HTTP Server & REST API', () => {
     const html = await res.text();
     expect(html).toContain('Demo E-Commerce Checkout');
   });
+
+  it('accepts uploaded .md instruction files via POST /api/prd/upload and updates project instructions', async () => {
+    const { app } = createAppServer({ db, dataDir: tempDataDir });
+    const projectsRes = await app.request('/api/projects');
+    const { projects } = (await projectsRes.json()) as { projects: Array<{ id: string }> };
+    const projectId = projects[0].id;
+
+    const formData = new FormData();
+    const mdBlob = new Blob(
+      ['# Spesifikasi Fitur Login\n- Harus ada tombol Lupa Password\n- Validasi email wajib aktif'],
+      { type: 'text/markdown' }
+    );
+    formData.append('file', mdBlob, 'instruksi-login.md');
+    formData.append('projectId', projectId);
+
+    const uploadRes = await app.request('/api/prd/upload', {
+      method: 'POST',
+      body: formData,
+    });
+
+    expect(uploadRes.status).toBe(200);
+    const uploaded = (await uploadRes.json()) as {
+      fileName: string;
+      content: string;
+      project?: { prdText?: string };
+    };
+    expect(uploaded.fileName).toBe('instruksi-login.md');
+    expect(uploaded.content).toContain('Harus ada tombol Lupa Password');
+    expect(uploaded.project?.prdText).toContain('Harus ada tombol Lupa Password');
+  });
 });
