@@ -1,5 +1,9 @@
-import React from 'react';
-import type { AgentStepRecord } from '../../shared/types.js';
+import React, { useState } from 'react';
+import type {
+  AgentStepRecord,
+  PrdStepsOutline,
+  TestPlan,
+} from '../../shared/types.js';
 import type { TelemetrySummary } from '../../server/browser/telemetry.js';
 
 interface LiveRunnerViewProps {
@@ -9,6 +13,9 @@ interface LiveRunnerViewProps {
   liveUrl: string;
   steps: AgentStepRecord[];
   telemetry?: TelemetrySummary | null;
+  prdOutline?: PrdStepsOutline | null;
+  testPlan?: TestPlan;
+  onRequestClearLogs?: () => void;
 }
 
 export function LiveRunnerView({
@@ -18,9 +25,14 @@ export function LiveRunnerView({
   liveUrl,
   steps,
   telemetry,
+  prdOutline,
+  testPlan,
+  onRequestClearLogs,
 }: LiveRunnerViewProps) {
+  const [rightPanelMode, setRightPanelMode] = useState<'log' | 'prd'>('log');
   const consoleErrCount = telemetry?.consoleErrors?.length ?? 0;
   const networkErrCount = telemetry?.networkErrors?.length ?? 0;
+  const prdSteps = prdOutline?.stepsList ?? [];
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -138,26 +150,116 @@ export function LiveRunnerView({
         </div>
       </section>
 
-      {/* Right 5 columns: Observe-Think-Act Chronometer Log */}
+      {/* Right 5 columns: Toggle between Agent Execution Log & PRD Step Checklist */}
       <section
-        aria-label="Log Penalaran dan Aksi Agen"
+        aria-label="Log Penalaran dan Daftar Langkah PRD"
         className="lg:col-span-5 wat-panel p-4 sm:p-5 flex flex-col"
       >
-        <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b" style={{ borderColor: 'var(--border-color)' }}>
-          <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b" style={{ borderColor: 'var(--border-color)' }}>
+          <div className="flex items-center gap-2">
             <span className="wat-coord">01.B</span>
-            <div>
-              <h2 className="wat-section-title m-0">
-                Log Penalaran &amp; Aksi Agen
-              </h2>
-            </div>
+            <h2 className="wat-section-title m-0">
+              {rightPanelMode === 'log'
+                ? 'Log Penalaran & Aksi Agen'
+                : 'Daftar Langkah Sesuai PRD'}
+            </h2>
           </div>
-          <span className="text-xs font-mono wat-tabular" style={{ color: 'var(--text-muted)' }}>
-            {steps.length} STEP
-          </span>
+
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setRightPanelMode('log')}
+              className={
+                rightPanelMode === 'log'
+                  ? 'wat-btn-primary text-xs'
+                  : 'wat-btn-secondary text-xs'
+              }
+            >
+              Log Aksi ({steps.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setRightPanelMode('prd')}
+              className={
+                rightPanelMode === 'prd'
+                  ? 'wat-btn-primary text-xs'
+                  : 'wat-btn-secondary text-xs'
+              }
+            >
+              Langkah PRD ({prdSteps.length})
+            </button>
+            {onRequestClearLogs && steps.length > 0 && !isRunning && (
+              <button
+                type="button"
+                onClick={onRequestClearLogs}
+                className="wat-btn-secondary text-xs"
+              >
+                Hapus Log
+              </button>
+            )}
+          </div>
         </div>
 
-        {steps.length === 0 ? (
+        {rightPanelMode === 'prd' ? (
+          prdSteps.length === 0 ? (
+            <div className="wat-subtle p-6 text-center my-auto space-y-2">
+              <div className="wat-coord inline-block">PRD EMPTY</div>
+              <div className="font-bold text-sm">
+                Belum Ada Daftar Langkah PRD
+              </div>
+              <p className="text-xs m-0" style={{ color: 'var(--text-muted)' }}>
+                Unggah file instruksi `.md` pada panel kiri untuk menampilkan checklist langkah pengujian sesuai PRD di sini.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3 overflow-y-auto max-h-[540px] pr-1">
+              {prdSteps.map((item) => {
+                const matchedCase = testPlan?.testCases.find(
+                  (tc) =>
+                    tc.featureId === item.featureId ||
+                    (item.targetRoute !== '/' &&
+                      tc.targetRoute === item.targetRoute)
+                );
+                return (
+                  <article
+                    key={item.featureId}
+                    className="wat-subtle p-3.5 text-xs space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="wat-coord">
+                          #{String(item.index).padStart(2, '0')}
+                        </span>
+                        <span className="wat-coord">{item.targetRoute}</span>
+                      </div>
+                      <span
+                        className={
+                          matchedCase?.status === 'passed'
+                            ? 'wat-chip-pass'
+                            : matchedCase?.status === 'failed'
+                              ? 'wat-chip-crit'
+                              : 'wat-coord'
+                        }
+                      >
+                        {matchedCase?.status === 'passed'
+                          ? 'LULUS'
+                          : matchedCase?.status === 'failed'
+                            ? 'GAGAL'
+                            : 'SIAP'}
+                      </span>
+                    </div>
+                    <div className="font-bold text-sm">{item.featureName}</div>
+                    <ol className="pl-5 m-0 space-y-0.5" style={{ color: 'var(--text-muted)' }}>
+                      {item.steps.map((s, si) => (
+                        <li key={si}>{s}</li>
+                      ))}
+                    </ol>
+                  </article>
+                );
+              })}
+            </div>
+          )
+        ) : steps.length === 0 ? (
           <div className="wat-subtle p-6 text-center my-auto space-y-2">
             <div className="wat-coord inline-block">CHRONOMETER IDLE</div>
             <div className="font-bold text-sm">
@@ -169,52 +271,63 @@ export function LiveRunnerView({
           </div>
         ) : (
           <div className="space-y-3 overflow-y-auto max-h-[540px] pr-1">
-            {steps.map((step) => (
-              <article
-                key={step.stepNumber}
-                className="wat-subtle p-3.5 text-sm space-y-2"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="wat-coord">
-                      STEP {String(step.stepNumber).padStart(2, '0')}
-                    </span>
-                    <span className="font-mono text-xs font-bold uppercase px-2 py-0.5 rounded border" style={{ borderColor: 'var(--border-control)' }}>
-                      {step.action.type}
-                    </span>
-                  </div>
-                  {step.action.ref && (
-                    <span className="text-xs font-mono wat-tabular" style={{ color: 'var(--text-muted)' }}>
-                      REF: [{step.action.ref}]
-                    </span>
-                  )}
-                </div>
-
-                <div className="font-bold text-sm">
-                  {step.action.description}
-                </div>
-
-                <div
-                  className="text-xs p-2.5 rounded border"
-                  style={{
-                    backgroundColor: 'var(--bg-panel)',
-                    borderColor: 'var(--border-color)',
-                    color: 'var(--text-muted)',
-                  }}
+            {steps.map((step) => {
+              const linkedCase = step.testCaseId
+                ? testPlan?.testCases.find((tc) => tc.id === step.testCaseId)
+                : undefined;
+              return (
+                <article
+                  key={step.stepNumber}
+                  className="wat-subtle p-3.5 text-sm space-y-2"
                 >
-                  <strong style={{ color: 'var(--text-primary)' }}>
-                    Penalaran AI:
-                  </strong>{' '}
-                  {step.thought}
-                </div>
-
-                {step.error && (
-                  <div className="wat-chip-crit block font-mono text-xs p-2">
-                    Kegagalan Aksi: {step.error}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="wat-coord">
+                        STEP {String(step.stepNumber).padStart(2, '0')}
+                      </span>
+                      <span className="font-mono text-xs font-bold uppercase px-2 py-0.5 rounded border" style={{ borderColor: 'var(--border-control)' }}>
+                        {step.action.type}
+                      </span>
+                    </div>
+                    {step.action.ref && (
+                      <span className="text-xs font-mono wat-tabular" style={{ color: 'var(--text-muted)' }}>
+                        REF: [{step.action.ref}]
+                      </span>
+                    )}
                   </div>
-                )}
-              </article>
-            ))}
+
+                  {linkedCase && (
+                    <div className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
+                      PRD CASE: <strong>{linkedCase.title}</strong> ({linkedCase.targetRoute})
+                    </div>
+                  )}
+
+                  <div className="font-bold text-sm">
+                    {step.action.description}
+                  </div>
+
+                  <div
+                    className="text-xs p-2.5 rounded border"
+                    style={{
+                      backgroundColor: 'var(--bg-panel)',
+                      borderColor: 'var(--border-color)',
+                      color: 'var(--text-muted)',
+                    }}
+                  >
+                    <strong style={{ color: 'var(--text-primary)' }}>
+                      Penalaran AI:
+                    </strong>{' '}
+                    {step.thought}
+                  </div>
+
+                  {step.error && (
+                    <div className="wat-chip-crit block font-mono text-xs p-2">
+                      Kegagalan Aksi: {step.error}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
           </div>
         )}
       </section>

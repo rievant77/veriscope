@@ -156,4 +156,63 @@ describe('AppDatabase (SQLite Persistence)', () => {
     expect(saved.remediation).toBeTruthy();
     expect(saved.aiFixPrompt).toBeTruthy();
   });
+
+  it('supports deleting a single run, clearing logs/reports, deleting all project runs, and deleting a project', () => {
+    const project = db.createProject({
+      name: 'Temp App',
+      targetUrl: 'http://localhost:3000',
+      aiProvider: 'agy',
+      browserMode: 'managed-headless',
+      pillars: ['functional'],
+    });
+
+    const run1 = db.createRun({
+      projectId: project.id,
+      targetUrl: project.targetUrl,
+      aiProvider: 'agy',
+      browserMode: 'managed-headless',
+      pillars: ['functional'],
+    });
+    const run2 = db.createRun({
+      projectId: project.id,
+      targetUrl: project.targetUrl,
+      aiProvider: 'agy',
+      browserMode: 'managed-headless',
+      pillars: ['functional'],
+    });
+
+    db.addFinding({
+      runId: run1.id,
+      pillar: 'functional',
+      severity: 'high',
+      title: 'Bug 1',
+      description: 'Desc',
+      expectedBehavior: 'Exp',
+      actualBehavior: 'Act',
+      url: 'http://localhost:3000',
+      stepsToReproduce: ['Step 1'],
+      evidence: { consoleErrors: [], networkErrors: [] },
+      remediation: 'Fix it',
+      aiFixPrompt: 'Fix it',
+    });
+
+    // Clear logs and reports on run1
+    const cleared = db.clearRunLogsAndReports(run1.id);
+    expect(cleared).not.toBeNull();
+    expect(cleared?.stepsLog).toBeUndefined();
+    expect(cleared?.executionReport).toBeUndefined();
+    expect(db.getFindingsByRun(run1.id)).toHaveLength(0);
+
+    // Delete single run
+    expect(db.deleteRun(run1.id)).toBe(true);
+    expect(db.getRun(run1.id)).toBeNull();
+    expect(db.listRuns(project.id)).toHaveLength(1);
+
+    // Delete project cascades remaining runs
+    const delResult = db.deleteProject(project.id);
+    expect(delResult.deleted).toBe(true);
+    expect(delResult.runIds).toContain(run2.id);
+    expect(db.getProject(project.id)).toBeNull();
+    expect(db.listRuns(project.id)).toHaveLength(0);
+  });
 });

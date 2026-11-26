@@ -124,7 +124,7 @@ describe('End-to-End Dashboard UI & Autonomous Run Verification', () => {
       // Click filter buttons in ReportDashboard
       await page.getByRole('button', { name: /Console & Network/i }).click();
       await page.getByRole('button', { name: /UI \/ Mobile \/ Security/i }).click();
-      await page.getByRole('button', { name: /Semua/i }).click();
+      await page.getByRole('button', { name: /^Semua\s*\(/i }).click();
 
       // Click Tab 3: Hal yang Harus Diperbaiki & .spec.ts
       await page.getByRole('tab', { name: /3\. Hal yang Harus Diperbaiki/i }).click();
@@ -140,10 +140,12 @@ describe('End-to-End Dashboard UI & Autonomous Run Verification', () => {
         });
       }
 
-      // Click Tab 4: Standardized PRD & Test Plan
-      await page.getByRole('tab', { name: /4\. Standardized PRD/i }).click();
+      // Click Tab 4: Daftar Langkah PRD & Test Plan
+      await page.getByRole('tab', { name: /4\. Daftar Langkah PRD/i }).click();
       await page.waitForTimeout(200);
-      expect(await page.locator('body').innerText()).toContain('Standardized PRD');
+      expect(await page.locator('body').innerText()).toContain(
+        'Daftar Langkah Pengujian Sesuai PRD'
+      );
 
       // Test Theme Toggle button
       await page.getByRole('button', { name: /Ubah Tema/i }).click();
@@ -154,12 +156,12 @@ describe('End-to-End Dashboard UI & Autonomous Run Verification', () => {
 
       // Test + Proyek Baru native <dialog> modal open, .md file upload, and close
       await page.getByRole('button', { name: /\+ Proyek Baru/i }).click();
-      expect(await page.locator('dialog').getAttribute('open')).not.toBeNull();
+      expect(await page.locator('dialog[open]').count()).toBe(1);
 
       const sampleMdPath = path.join(tempDataDir, 'sample-instruksi.md');
       fs.writeFileSync(
         sampleMdPath,
-        '# Instruksi Tes Upload\n1. Cek halaman produk\n2. Cek keranjang belanja',
+        '# Instruksi Tes Upload\n### F-01: Cek Halaman Produk\nRoute: `/produk`\n- Cek tombol beli\n### F-02: Cek Keranjang\nRoute: `/keranjang`\n- Cek total harga',
         'utf8'
       );
       await page.locator('#proj-prd-file').setInputFiles(sampleMdPath);
@@ -173,13 +175,44 @@ describe('End-to-End Dashboard UI & Autonomous Run Verification', () => {
       expect(await page.locator('#proj-custom-api-key').isVisible()).toBe(true);
       expect(await page.locator('#proj-ai-model').isVisible()).toBe(true);
 
-      await page.getByRole('button', { name: 'Batal' }).click();
-      expect(await page.locator('dialog').getAttribute('open')).toBeNull();
+      await page.locator('dialog[open]').getByRole('button', { name: 'Batal' }).click();
+      expect(await page.locator('dialog[open]').count()).toBe(0);
 
-      // Test quick .md upload directly from the left project card
+      // Test quick .md upload directly from the left project card & verify PRD steps update
       await page.locator('#quick-prd-upload').setInputFiles(sampleMdPath);
-      await page.waitForTimeout(250);
+      await page.waitForTimeout(300);
       expect(await page.locator('body').innerText()).toContain('sample-instruksi.md');
+      expect(await page.locator('body').innerText()).toContain('F-01: Cek Halaman Produk');
+
+      // Test Hapus Log & Laporan via native ConfirmDialog
+      await page.getByRole('button', { name: 'Hapus Log & Laporan' }).click();
+      expect(await page.locator('dialog[open]').count()).toBe(1);
+      await page
+        .locator('dialog[open]')
+        .getByRole('button', { name: 'Ya, Hapus Log & Laporan' })
+        .click();
+      await page.waitForTimeout(250);
+      expect(await page.locator('body').innerText()).toContain('telah dibersihkan');
+
+      // Test Hapus Semua Riwayat via native ConfirmDialog
+      await page.getByRole('button', { name: 'Hapus Semua Riwayat' }).click();
+      expect(await page.locator('dialog[open]').count()).toBe(1);
+      await page
+        .locator('dialog[open]')
+        .getByRole('button', { name: 'Ya, Hapus Semua Riwayat' })
+        .click();
+      await page.waitForTimeout(250);
+      expect(await page.locator('body').innerText()).toContain('Riwayat Sesi (0)');
+
+      // Test Hapus Proyek via native ConfirmDialog
+      await page.getByRole('button', { name: 'Hapus Proyek' }).click();
+      expect(await page.locator('dialog[open]').count()).toBe(1);
+      await page
+        .locator('dialog[open]')
+        .getByRole('button', { name: 'Ya, Hapus Proyek' })
+        .click();
+      await page.waitForTimeout(250);
+      expect(await page.locator('body').innerText()).toContain('telah dihapus');
 
       // Test Mobile Breakpoint (390x844) for zero horizontal overflow
       await page.setViewportSize({ width: 390, height: 844 });

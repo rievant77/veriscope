@@ -212,6 +212,15 @@ export class AppDatabase {
     return rows.map((r) => this.mapProjectRow(r));
   }
 
+  deleteProject(id: string): { deleted: boolean; runIds: string[] } {
+    const existing = this.getProject(id);
+    if (!existing) return { deleted: false, runIds: [] };
+
+    const runIds = this.deleteRunsByProject(id);
+    this.db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+    return { deleted: true, runIds };
+  }
+
   createRun(input: CreateRunInput): TestRun {
     const id = randomUUID();
     const now = new Date().toISOString();
@@ -308,6 +317,44 @@ export class AppDatabase {
     }
     const stmt = this.db.prepare('SELECT * FROM test_runs ORDER BY created_at DESC');
     return (stmt.all() as Record<string, unknown>[]).map((r) => this.mapRunRow(r));
+  }
+
+  deleteRun(runId: string): boolean {
+    const existing = this.getRun(runId);
+    if (!existing) return false;
+    this.db.prepare('DELETE FROM findings WHERE run_id = ?').run(runId);
+    this.db.prepare('DELETE FROM test_runs WHERE id = ?').run(runId);
+    return true;
+  }
+
+  deleteRunsByProject(projectId: string): string[] {
+    const runs = this.listRuns(projectId);
+    const runIds = runs.map((r) => r.id);
+    for (const rid of runIds) {
+      this.db.prepare('DELETE FROM findings WHERE run_id = ?').run(rid);
+    }
+    this.db.prepare('DELETE FROM test_runs WHERE project_id = ?').run(projectId);
+    return runIds;
+  }
+
+  clearRunLogsAndReports(runId: string): TestRun | null {
+    const existing = this.getRun(runId);
+    if (!existing) return null;
+    this.db.prepare('DELETE FROM findings WHERE run_id = ?').run(runId);
+    this.db
+      .prepare(
+        `UPDATE test_runs SET
+          health_score = NULL,
+          summary = 'Log dan laporan sesi ini telah dibersihkan.',
+          performance_json = NULL,
+          remediations_json = NULL,
+          execution_report_json = NULL,
+          steps_log_json = NULL,
+          generated_specs_json = NULL
+        WHERE id = ?`
+      )
+      .run(runId);
+    return this.getRun(runId);
   }
 
   addFinding(input: CreateFindingInput): Finding {

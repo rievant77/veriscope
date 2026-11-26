@@ -9,7 +9,8 @@ import { TestOrchestrator } from './runner/orchestrator.js';
 import { exportRunReports } from './reporting/exporter.js';
 import { synthesizeRemediationAndScore } from './reporting/synthesizer.js';
 import { BrowserController } from './browser/controller.js';
-import type { CreateProjectInput } from '../shared/types.js';
+import { extractStructuredPrdContext } from './context/prd-generator.js';
+import type { CreateProjectInput, PrdStepsOutline } from '../shared/types.js';
 
 export interface AppServerOptions {
   db?: AppDatabase;
@@ -129,6 +130,81 @@ export function createAppServer(options: AppServerOptions = {}) {
     const updated = db.updateProject(id, body);
     if (!updated) return c.json({ error: 'Project not found' }, 404);
     return c.json({ project: updated });
+  });
+
+  app.delete('/api/projects/:id', (c) => {
+    const id = c.req.param('id');
+    const result = db.deleteProject(id);
+    if (!result.deleted) return c.json({ error: 'Project not found' }, 404);
+
+    // Clean up project session & run artifact directories strictly inside dataDir
+    const sessionFile = path.join(dataDir, 'sessions', `${id}-storage.json`);
+    if (fs.existsSync(sessionFile)) {
+      fs.rmSync(sessionFile, { force: true });
+    }
+    for (const runId of result.runIds) {
+      const runDir = path.join(dataDir, 'runs', runId);
+      if (fs.existsSync(runDir)) {
+        fs.rmSync(runDir, { recursive: true, force: true });
+      }
+    }
+
+    return c.json({ deleted: true, deletedRunsCount: result.runIds.length });
+  });
+
+  // 2a. Structured step-by-step test outline derived directly from the project's PRD
+  app.get('/api/projects/:id/prd-steps', (c) => {
+    const id = c.req.param('id');
+    const project = db.getProject(id);
+    if (!project) return c.json({ error: 'Project not found' }, 404);
+
+    const initialPath = (() => {
+      try {
+        return new URL(project.targetUrl).pathname || '/';
+      } catch {
+        return '/';
+      }
+    })();
+
+    if (!project.prdText?.trim()) {
+      const emptyOutline: PrdStepsOutline = {
+        projectId: project.id,
+        hasPrd: false,
+        overview:
+          'Belum ada dokumen PRD yang diunggah untuk proyek ini. Unggah file .md atau tulis deskripsi fitur pada konfigurasi proyek untuk menghasilkan daftar langkah uji berbasis PRD.',
+        routes: [initialPath],
+        stepsList: [],
+      };
+      return c.json(emptyOutline);
+    }
+
+    const parsed = extractStructuredPrdContext(project.prdText);
+    const stepsList = parsed.features.map((feat, idx) => {
+      const targetRoute = feat.expectedRoutes[0] || initialPath;
+      const steps: string[] = [
+        `Buka halaman ${targetRoute}`,
+        ...feat.acceptanceCriteria.map((ac) => `Verifikasi: ${ac}`),
+      ];
+      return {
+        index: idx + 1,
+        featureId: feat.id,
+        featureName: feat.name,
+        description: feat.description,
+        targetRoute,
+        steps,
+        acceptanceCriteria: feat.acceptanceCriteria,
+      };
+    });
+
+    const outline: PrdStepsOutline = {
+      projectId: project.id,
+      hasPrd: true,
+      overview: parsed.overview,
+      routes: parsed.routes,
+      stepsList,
+    };
+
+    return c.json(outline);
   });
 
   // 2b. Upload Markdown (.md / .markdown / .txt) instruction file
@@ -291,6 +367,50 @@ export function createAppServer(options: AppServerOptions = {}) {
     const runId = c.req.param('id');
     orchestrator.cancelRun(runId);
     return c.json({ cancelled: true });
+  });
+
+  app.post('/api/runs/:id/clear-logs', (c) => {
+    const runId = c.req.param('id');
+    const cleared = db.clearRunLogsAndReports(runId);
+    if (!cleared) return c.json({ error: 'Run not found' }, 404);
+
+    // Delete stored screenshots, reports, and generated specs for this run
+    const runDir = path.join(dataDir, 'runs', runId);
+    for (const sub of ['screenshots', 'reports', 'specs']) {
+      const subDir = path.join(runDir, sub);
+      if (fs.existsSync(subDir)) {
+        fs.rmSync(subDir, { recursive: true, force: true });
+      }
+    }
+
+    return c.json({ cleared: true, run: cleared });
+  });
+
+  app.delete('/api/runs/:id', (c) => {
+    const runId = c.req.param('id');
+    const deleted = db.deleteRun(runId);
+    if (!deleted) return c.json({ error: 'Run not found' }, 404);
+
+    const runDir = path.join(dataDir, 'runs', runId);
+    if (fs.existsSync(runDir)) {
+      fs.rmSync(runDir, { recursive: true, force: true });
+    }
+    return c.json({ deleted: true });
+  });
+
+  app.delete('/api/runs', (c) => {
+    const projectId = c.req.query('projectId');
+    if (!projectId) {
+      return c.json({ error: 'projectId query parameter is required' }, 400);
+    }
+    const deletedIds = db.deleteRunsByProject(projectId);
+    for (const runId of deletedIds) {
+      const runDir = path.join(dataDir, 'runs', runId);
+      if (fs.existsSync(runDir)) {
+        fs.rmSync(runDir, { recursive: true, force: true });
+      }
+    }
+    return c.json({ deleted: true, deletedCount: deletedIds.length });
   });
 
   app.get('/api/runs/:id/export/:format', (c) => {

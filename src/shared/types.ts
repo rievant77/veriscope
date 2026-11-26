@@ -203,6 +203,24 @@ export interface ExecutionReport {
   recommendations: ExecutionRecommendation[];
 }
 
+export interface PrdStepOutlineItem {
+  index: number;
+  featureId: string;
+  featureName: string;
+  description: string;
+  targetRoute: string;
+  steps: string[];
+  acceptanceCriteria: string[];
+}
+
+export interface PrdStepsOutline {
+  projectId: string;
+  hasPrd: boolean;
+  overview: string;
+  routes: string[];
+  stepsList: PrdStepOutlineItem[];
+}
+
 export interface AgentStepRecord {
   stepNumber: number;
   timestamp: string;

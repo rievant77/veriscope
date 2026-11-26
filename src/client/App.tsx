@@ -4,6 +4,7 @@ import type {
   AIProviderStatus,
   CreateProjectInput,
   Finding,
+  PrdStepsOutline,
   Project,
   TestPlan,
   TestRun,
@@ -11,6 +12,7 @@ import type {
 } from '../shared/types.js';
 import type { TelemetrySummary } from '../server/browser/telemetry.js';
 import { ProjectSetupModal } from './components/ProjectSetupModal.js';
+import { ConfirmDialog } from './components/ConfirmDialog.js';
 import { LiveRunnerView } from './components/LiveRunnerView.js';
 import { ReportDashboard } from './components/ReportDashboard.js';
 import { RemediationPanel } from './components/RemediationPanel.js';
@@ -19,12 +21,20 @@ import { VeriScopeLogo } from './components/VeriScopeLogo.js';
 
 type ActiveTab = 'live' | 'report' | 'remediation' | 'plan';
 
+type ConfirmActionState =
+  | { kind: 'delete-project'; project: Project }
+  | { kind: 'delete-run'; runId: string }
+  | { kind: 'delete-all-runs'; projectId: string; count: number }
+  | { kind: 'clear-logs'; runId: string }
+  | null;
+
 export function App() {
   const [providers, setProviders] = useState<AIProviderStatus[]>([]);
   const [projects, setProjects] = useState<
     Array<Project & { hasSavedSession?: boolean }>
   >([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
+  const [prdOutline, setPrdOutline] = useState<PrdStepsOutline | null>(null);
   const [runs, setRuns] = useState<TestRun[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string>('');
   const [currentRun, setCurrentRun] = useState<TestRun | null>(null);
@@ -34,6 +44,8 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('live');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
+  const [confirmState, setConfirmState] = useState<ConfirmActionState>(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   const [isRunning, setIsRunning] = useState(false);
   const [phaseText, setPhaseText] = useState('Siap');
@@ -75,7 +87,7 @@ export function App() {
     }
   };
 
-  const fetchInitialData = async () => {
+  const fetchInitialData = async (preferredProjectId?: string) => {
     try {
       const [provRes, projRes] = await Promise.all([
         fetch('/api/providers'),
@@ -88,11 +100,23 @@ export function App() {
         projects: Array<Project & { hasSavedSession?: boolean }>;
       };
 
+      const nextProjects = projData.projects || [];
       setProviders(provData.providers || []);
-      setProjects(projData.projects || []);
+      setProjects(nextProjects);
 
-      if (projData.projects?.length > 0 && !selectedProjectId) {
-        setSelectedProjectId(projData.projects[0].id);
+      const targetId = preferredProjectId ?? selectedProjectId;
+      if (targetId && nextProjects.some((p) => p.id === targetId)) {
+        setSelectedProjectId(targetId);
+      } else if (nextProjects.length > 0) {
+        setSelectedProjectId(nextProjects[0].id);
+      } else {
+        setSelectedProjectId('');
+        setPrdOutline(null);
+        setRuns([]);
+        setSelectedRunId('');
+        setCurrentRun(null);
+        setFindings([]);
+        setGeneratedSpecCode('');
       }
     } catch (err) {
       setLoadingError(
@@ -103,12 +127,31 @@ export function App() {
     }
   };
 
+  const fetchPrdStepsOutline = async (projectId: string) => {
+    if (!projectId) {
+      setPrdOutline(null);
+      return;
+    }
+    try {
+      const res = await fetch(
+        `/api/projects/${encodeURIComponent(projectId)}/prd-steps`
+      );
+      if (res.ok) {
+        const data = (await res.json()) as PrdStepsOutline;
+        setPrdOutline(data);
+      }
+    } catch {
+      // Ignore
+    }
+  };
+
   useEffect(() => {
     fetchInitialData();
   }, []);
 
   useEffect(() => {
     if (!selectedProjectId) return;
+    fetchPrdStepsOutline(selectedProjectId);
     fetch(`/api/runs?projectId=${encodeURIComponent(selectedProjectId)}`)
       .then((r) => r.json())
       .then((data: { runs: TestRun[] }) => {
@@ -120,6 +163,8 @@ export function App() {
           setCurrentRun(null);
           setFindings([]);
           setGeneratedSpecCode('');
+          setLiveSteps([]);
+          setLivePlan(undefined);
         }
       })
       .catch(() => {});
@@ -215,8 +260,86 @@ export function App() {
       throw new Error(err.error || 'Gagal menyimpan proyek');
     }
     const data = (await res.json()) as { project: Project };
-    await fetchInitialData();
-    setSelectedProjectId(data.project.id);
+    await fetchInitialData(data.project.id);
+    await fetchPrdStepsOutline(data.project.id);
+  };
+
+  const handleConfirmAction = async () => {
+    if (!confirmState) return;
+    setConfirmBusy(true);
+    setLoadingError('');
+
+    try {
+      if (confirmState.kind === 'delete-project') {
+        const res = await fetch(`/api/projects/${confirmState.project.id}`, {
+          method: 'DELETE',
+        });
+        if (!res.ok) throw new Error('Gagal menghapus proyek.');
+        setQuickUploadStatus(
+          `Proyek "${confirmState.project.name}" beserta riwayatnya telah dihapus.`
+        );
+        await fetchInitialData('');
+      } else if (confirmState.kind === 'delete-run') {
+        const res = await fetch(`/api/runs/${confirmState.runId}`, {
+          method: 'DELETE',
+        });
+        if (!res.ok) throw new Error('Gagal menghapus riwayat sesi.');
+        const remaining = runs.filter((r) => r.id !== confirmState.runId);
+        setRuns(remaining);
+        if (selectedRunId === confirmState.runId) {
+          if (remaining.length > 0) {
+            setSelectedRunId(remaining[0].id);
+          } else {
+            setSelectedRunId('');
+            setCurrentRun(null);
+            setFindings([]);
+            setGeneratedSpecCode('');
+            setLiveSteps([]);
+            setLiveScreenshot('');
+            setLivePlan(undefined);
+          }
+        }
+        setQuickUploadStatus('Riwayat sesi pengujian berhasil dihapus.');
+      } else if (confirmState.kind === 'delete-all-runs') {
+        const res = await fetch(
+          `/api/runs?projectId=${encodeURIComponent(confirmState.projectId)}`,
+          { method: 'DELETE' }
+        );
+        if (!res.ok) throw new Error('Gagal menghapus seluruh riwayat.');
+        setRuns([]);
+        setSelectedRunId('');
+        setCurrentRun(null);
+        setFindings([]);
+        setGeneratedSpecCode('');
+        setLiveSteps([]);
+        setLiveScreenshot('');
+        setLivePlan(undefined);
+        setQuickUploadStatus('Seluruh riwayat sesi proyek ini telah dihapus.');
+      } else if (confirmState.kind === 'clear-logs') {
+        const res = await fetch(`/api/runs/${confirmState.runId}/clear-logs`, {
+          method: 'POST',
+        });
+        if (!res.ok) throw new Error('Gagal membersihkan log dan laporan.');
+        const data = (await res.json()) as { run: TestRun };
+        setCurrentRun(data.run);
+        setFindings([]);
+        setGeneratedSpecCode('');
+        setLiveSteps([]);
+        setLiveScreenshot('');
+        setLiveTelemetry(null);
+        setRuns((prev) =>
+          prev.map((r) => (r.id === data.run.id ? data.run : r))
+        );
+        setQuickUploadStatus(
+          'Log aksi, tangkapan layar, dan laporan sesi ini telah dibersihkan.'
+        );
+      }
+      setConfirmState(null);
+    } catch (err) {
+      setLoadingError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setConfirmBusy(false);
+    }
   };
 
   const handleStartRun = async () => {
@@ -282,7 +405,8 @@ export function App() {
       if (!res.ok) {
         throw new Error(data.error || 'Gagal mengunggah file instruksi .md');
       }
-      await fetchInitialData();
+      await fetchInitialData(selectedProject.id);
+      await fetchPrdStepsOutline(selectedProject.id);
       setQuickUploadStatus(
         `Instruksi "${data.fileName || file.name}" berhasil dimuat.`
       );
@@ -311,7 +435,7 @@ export function App() {
       if (!res.ok) {
         throw new Error(data.error || 'Gagal merekam sesi login manual.');
       }
-      await fetchInitialData();
+      await fetchInitialData(selectedProject.id);
       setQuickUploadStatus(
         data.saved
           ? 'Sesi login (Cookies & LocalStorage) berhasil disimpan untuk proyek ini.'
@@ -325,6 +449,42 @@ export function App() {
   };
 
   const defaultAgy = providers.find((p) => p.id === 'agy');
+
+  const confirmDialogProps = (() => {
+    if (!confirmState) {
+      return { title: '', description: '', confirmLabel: '' };
+    }
+    switch (confirmState.kind) {
+      case 'delete-project':
+        return {
+          title: `Hapus Proyek "${confirmState.project.name}"?`,
+          description:
+            'Seluruh konfigurasi proyek, sesi login tersimpan, riwayat pengujian, log, tangkapan layar, dan laporan terkait proyek ini akan dihapus permanen.',
+          confirmLabel: 'Ya, Hapus Proyek',
+        };
+      case 'delete-run':
+        return {
+          title: `Hapus Riwayat Sesi #${confirmState.runId.slice(0, 8)}?`,
+          description:
+            'Data riwayat sesi ini beserta seluruh log, temuan bug, tangkapan layar, dan file laporan ekspornya akan dihapus permanen.',
+          confirmLabel: 'Ya, Hapus Riwayat',
+        };
+      case 'delete-all-runs':
+        return {
+          title: `Hapus Semua Riwayat (${confirmState.count} Sesi)?`,
+          description:
+            'Seluruh riwayat pengujian, log langkah agen, dan laporan pada proyek ini akan dihapus permanen. Konfigurasi proyek tetap tersimpan.',
+          confirmLabel: 'Ya, Hapus Semua Riwayat',
+        };
+      case 'clear-logs':
+        return {
+          title: `Hapus Log & Laporan Sesi #${confirmState.runId.slice(0, 8)}?`,
+          description:
+            'Log langkah agen, tangkapan layar, temuan bug, skor performa, dan file laporan untuk sesi ini akan dibersihkan.',
+          confirmLabel: 'Ya, Hapus Log & Laporan',
+        };
+    }
+  })();
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -399,29 +559,45 @@ export function App() {
         </div>
       )}
 
-      {/* Main 3-State Responsive Workbench Grid (1 col mobile -> 2 col tablet -> 12 col desktop) */}
+      {/* Main 3-State Responsive Workbench Grid */}
       <div className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 p-3 sm:p-4 max-w-[1600px] w-full mx-auto">
-        {/* Left Command & Chronicle Rail (3 cols on desktop, 2-col split on tablet) */}
+        {/* Left Command & Chronicle Rail */}
         <aside className="lg:col-span-3 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-4 self-start">
           {/* 00 / Target & Execution Deck */}
           <div className="wat-panel-flagship p-4 space-y-3.5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="wat-coord">00</span>
                 <h2 className="text-sm font-bold m-0">Target &amp; Eksekusi</h2>
               </div>
               {selectedProject && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingProject(selectedProject);
-                    setIsModalOpen(true);
-                  }}
-                  className="text-xs font-semibold underline cursor-pointer bg-transparent border-0 p-1"
-                  style={{ color: 'var(--accent-color)' }}
-                >
-                  Edit Konfigurasi
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingProject(selectedProject);
+                      setIsModalOpen(true);
+                    }}
+                    className="text-xs font-semibold underline cursor-pointer bg-transparent border-0 p-1"
+                    style={{ color: 'var(--accent-color)' }}
+                  >
+                    Ubah
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isRunning}
+                    onClick={() =>
+                      setConfirmState({
+                        kind: 'delete-project',
+                        project: selectedProject,
+                      })
+                    }
+                    className="text-xs font-semibold underline cursor-pointer bg-transparent border-0 p-1"
+                    style={{ color: 'var(--status-crit-text)' }}
+                  >
+                    Hapus Proyek
+                  </button>
+                </div>
               )}
             </div>
 
@@ -436,11 +612,15 @@ export function App() {
                 onChange={(e) => setSelectedProjectId(e.target.value)}
                 className="wat-input text-sm font-semibold"
               >
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
+                {projects.length === 0 ? (
+                  <option value="">Belum ada proyek</option>
+                ) : (
+                  projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
@@ -484,7 +664,7 @@ export function App() {
                   </dt>
                   <dd className="m-0 font-semibold">
                     {selectedProject.prdText
-                      ? `${selectedProject.prdText.length} karakter aktif`
+                      ? `${prdOutline?.stepsList.length ?? 0} fitur PRD (${selectedProject.prdText.length} karakter)`
                       : 'Eksplorasi Otomatis'}
                   </dd>
                 </div>
@@ -588,15 +768,32 @@ export function App() {
             )}
           </div>
 
-          {/* Session Chronicle (Riwayat Sesi Pengujian) */}
+          {/* Session Chronicle (Riwayat Sesi Pengujian + Hapus Riwayat) */}
           <div className="wat-panel p-4 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="wat-coord">LOG</span>
                 <h2 className="text-sm font-bold m-0">
                   Riwayat Sesi ({runs.length})
                 </h2>
               </div>
+
+              {runs.length > 0 && selectedProject && !isRunning && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setConfirmState({
+                      kind: 'delete-all-runs',
+                      projectId: selectedProject.id,
+                      count: runs.length,
+                    })
+                  }
+                  className="text-xs font-semibold underline cursor-pointer bg-transparent border-0 p-1"
+                  style={{ color: 'var(--status-crit-text)' }}
+                >
+                  Hapus Semua Riwayat
+                </button>
+              )}
             </div>
 
             {runs.length === 0 ? (
@@ -613,51 +810,69 @@ export function App() {
                   const score =
                     typeof r.healthScore === 'number' ? r.healthScore : null;
                   return (
-                    <button
+                    <div
                       key={r.id}
-                      type="button"
-                      onClick={() => setSelectedRunId(r.id)}
-                      className={`w-full text-left p-3 rounded text-xs cursor-pointer border space-y-1.5 ${
+                      className={`p-2.5 rounded text-xs border space-y-2 ${
                         isSelected
                           ? 'wat-panel-flagship font-semibold'
                           : 'wat-subtle'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono wat-tabular">
-                          RUN #{r.id.slice(0, 8)}
-                        </span>
-                        <span
-                          className={
-                            score !== null
-                              ? score >= 85
-                                ? 'wat-chip-pass wat-tabular'
-                                : score >= 65
-                                  ? 'wat-chip-warn wat-tabular'
-                                  : 'wat-chip-crit wat-tabular'
-                              : 'wat-coord uppercase'
-                          }
-                        >
-                          {score !== null ? `Skor: ${score}/100` : r.status}
-                        </span>
-                      </div>
-
-                      {score !== null && (
-                        <div className="wat-meter-track" aria-hidden="true">
-                          <div
-                            className="wat-meter-fill"
-                            style={{ width: `${score}%` }}
-                          />
-                        </div>
-                      )}
-
-                      <div
-                        className="truncate font-mono"
-                        style={{ color: 'var(--text-muted)' }}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedRunId(r.id)}
+                        className="w-full text-left bg-transparent border-0 p-0 cursor-pointer space-y-1.5"
+                        style={{ color: 'inherit' }}
                       >
-                        {new Date(r.createdAt).toLocaleString('id-ID')}
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="font-mono wat-tabular">
+                            RUN #{r.id.slice(0, 8)}
+                          </span>
+                          <span
+                            className={
+                              score !== null
+                                ? score >= 85
+                                  ? 'wat-chip-pass wat-tabular'
+                                  : score >= 65
+                                    ? 'wat-chip-warn wat-tabular'
+                                    : 'wat-chip-crit wat-tabular'
+                                : 'wat-coord uppercase'
+                            }
+                          >
+                            {score !== null ? `Skor: ${score}/100` : r.status}
+                          </span>
+                        </div>
+
+                        {score !== null && (
+                          <div className="wat-meter-track" aria-hidden="true">
+                            <div
+                              className="wat-meter-fill"
+                              style={{ width: `${score}%` }}
+                            />
+                          </div>
+                        )}
+                      </button>
+
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t" style={{ borderColor: 'var(--border-color)' }}>
+                        <span
+                          className="truncate font-mono text-[11px]"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {new Date(r.createdAt).toLocaleString('id-ID')}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isRunning && r.id === currentRun?.id}
+                          onClick={() =>
+                            setConfirmState({ kind: 'delete-run', runId: r.id })
+                          }
+                          className="text-[11px] font-semibold underline cursor-pointer bg-transparent border-0 p-1"
+                          style={{ color: 'var(--status-crit-text)' }}
+                        >
+                          Hapus
+                        </button>
                       </div>
-                    </button>
+                    </div>
                   );
                 })}
               </div>
@@ -667,7 +882,7 @@ export function App() {
 
         {/* Right Main Inspection Deck (9 cols) */}
         <main className="lg:col-span-9 space-y-4 min-w-0">
-          {/* Coordinate Navigation Tabs & Export Actions */}
+          {/* Coordinate Navigation Tabs & Export / Clear Logs Actions */}
           <div className="wat-panel p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5" role="tablist">
               <button
@@ -716,30 +931,49 @@ export function App() {
                 className="wat-tab-btn text-xs"
               >
                 <span className="wat-coord">04</span>
-                <span>4. Standardized PRD &amp; Test Plan</span>
+                <span>
+                  4. Daftar Langkah PRD &amp; Test Plan (
+                  {prdOutline?.stepsList.length ?? 0})
+                </span>
               </button>
             </div>
 
-            {currentRun && currentRun.status === 'completed' && (
+            {currentRun && !isRunning && (
               <div className="flex flex-wrap gap-1.5">
-                <a
-                  href={`/api/runs/${currentRun.id}/export/md`}
-                  className="wat-btn-secondary text-xs no-underline inline-flex items-center"
+                {currentRun.status === 'completed' && (
+                  <>
+                    <a
+                      href={`/api/runs/${currentRun.id}/export/md`}
+                      className="wat-btn-secondary text-xs no-underline inline-flex items-center"
+                    >
+                      Export Markdown (.md)
+                    </a>
+                    <a
+                      href={`/api/runs/${currentRun.id}/export/html`}
+                      className="wat-btn-secondary text-xs no-underline inline-flex items-center"
+                    >
+                      Export HTML (.html)
+                    </a>
+                    <a
+                      href={`/api/runs/${currentRun.id}/export/json`}
+                      className="wat-btn-secondary text-xs no-underline inline-flex items-center"
+                    >
+                      Export JSON
+                    </a>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    setConfirmState({
+                      kind: 'clear-logs',
+                      runId: currentRun.id,
+                    })
+                  }
+                  className="wat-btn-secondary text-xs"
                 >
-                  Export Markdown (.md)
-                </a>
-                <a
-                  href={`/api/runs/${currentRun.id}/export/html`}
-                  className="wat-btn-secondary text-xs no-underline inline-flex items-center"
-                >
-                  Export HTML (.html)
-                </a>
-                <a
-                  href={`/api/runs/${currentRun.id}/export/json`}
-                  className="wat-btn-secondary text-xs no-underline inline-flex items-center"
-                >
-                  Export JSON
-                </a>
+                  Hapus Log &amp; Laporan
+                </button>
               </div>
             )}
           </div>
@@ -753,6 +987,17 @@ export function App() {
               liveUrl={liveUrl || selectedProject?.targetUrl || ''}
               steps={liveSteps}
               telemetry={liveTelemetry}
+              prdOutline={prdOutline}
+              testPlan={livePlan}
+              onRequestClearLogs={
+                currentRun
+                  ? () =>
+                      setConfirmState({
+                        kind: 'clear-logs',
+                        runId: currentRun.id,
+                      })
+                  : undefined
+              }
             />
           )}
 
@@ -773,7 +1018,9 @@ export function App() {
             />
           )}
 
-          {activeTab === 'plan' && <TestPlanView testPlan={livePlan} />}
+          {activeTab === 'plan' && (
+            <TestPlanView testPlan={livePlan} prdOutline={prdOutline} />
+          )}
         </main>
       </div>
 
@@ -783,6 +1030,16 @@ export function App() {
         onSave={handleSaveProject}
         providers={providers}
         editingProject={editingProject}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmState)}
+        title={confirmDialogProps.title}
+        description={confirmDialogProps.description}
+        confirmLabel={confirmDialogProps.confirmLabel}
+        onConfirm={handleConfirmAction}
+        onCancel={() => setConfirmState(null)}
+        busy={confirmBusy}
       />
     </div>
   );

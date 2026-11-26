@@ -91,4 +91,61 @@ describe('Hono HTTP Server & REST API', () => {
     expect(uploaded.content).toContain('Harus ada tombol Lupa Password');
     expect(uploaded.project?.prdText).toContain('Harus ada tombol Lupa Password');
   });
+
+  it('returns PRD step-by-step list via GET /api/projects/:id/prd-steps and supports deleting runs, clearing logs/reports, and deleting projects', async () => {
+    const { app } = createAppServer({ db, dataDir: tempDataDir });
+
+    const createRes = await app.request('/api/projects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'PRD Steps Project',
+        targetUrl: 'http://127.0.0.1:4500/demo-target',
+        prdText:
+          '# PRD App\n### F-01: Login Pengguna\nRoute: `/login`\n- Isi email dan password\n- Klik tombol Masuk\n### F-02: Halaman Laporan\nRoute: `/laporan`\n- Cek grafik pemasukan',
+        aiProvider: 'agy',
+        browserMode: 'managed-headless',
+        pillars: ['functional', 'prd-compliance'],
+      }),
+    });
+    const { project } = (await createRes.json()) as { project: { id: string } };
+
+    // 1. Get PRD Steps list directly from project PRD
+    const stepsRes = await app.request(`/api/projects/${project.id}/prd-steps`);
+    expect(stepsRes.status).toBe(200);
+    const stepsData = (await stepsRes.json()) as {
+      routes: string[];
+      stepsList: Array<{ featureName: string; targetRoute: string; steps: string[] }>;
+    };
+    expect(stepsData.routes).toContain('/login');
+    expect(stepsData.routes).toContain('/laporan');
+    expect(stepsData.stepsList.length).toBeGreaterThanOrEqual(2);
+    expect(stepsData.stepsList[0].featureName).toContain('F-01');
+
+    // Create a run and clear its logs/reports, then delete it
+    const run = db.createRun({
+      projectId: project.id,
+      targetUrl: 'http://127.0.0.1:4500/demo-target',
+      aiProvider: 'agy',
+      browserMode: 'managed-headless',
+      pillars: ['functional'],
+    });
+
+    const clearRes = await app.request(`/api/runs/${run.id}/clear-logs`, {
+      method: 'POST',
+    });
+    expect(clearRes.status).toBe(200);
+
+    const delRunRes = await app.request(`/api/runs/${run.id}`, {
+      method: 'DELETE',
+    });
+    expect(delRunRes.status).toBe(200);
+
+    // Delete project
+    const delProjRes = await app.request(`/api/projects/${project.id}`, {
+      method: 'DELETE',
+    });
+    expect(delProjRes.status).toBe(200);
+    expect(db.getProject(project.id)).toBeNull();
+  });
 });
