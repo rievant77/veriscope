@@ -1,0 +1,135 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import {
+  scanTargetCodebaseReadOnly,
+  assertSafeOutputWrite,
+} from '../src/server/context/code-scanner.js';
+import { generateStandardizedPRDAndPlan } from '../src/server/context/prd-generator.js';
+import type { AIProvider } from '../src/server/ai/provider.js';
+
+describe('Read-Only Target Codebase Scanner & PRD Generator', () => {
+  let tempTargetRepo: string;
+
+  beforeEach(() => {
+    tempTargetRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'wat-target-repo-'));
+    fs.mkdirSync(path.join(tempTargetRepo, 'src', 'pages'), { recursive: true });
+    fs.mkdirSync(path.join(tempTargetRepo, 'src', 'app', 'dashboard'), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(tempTargetRepo, 'package.json'),
+      JSON.stringify({
+        name: 'sample-crm',
+        dependencies: { react: '^19.0.0', next: '^15.0.0' },
+      })
+    );
+
+    fs.writeFileSync(
+      path.join(tempTargetRepo, 'src', 'pages', 'login.tsx'),
+      `export default function Login() {
+        return (
+          <form action="/api/auth">
+            <input name="email" type="email" />
+            <input name="password" type="password" />
+            <button type="submit">Sign In</button>
+          </form>
+        );
+      }`
+    );
+
+    fs.writeFileSync(
+      path.join(tempTargetRepo, 'src', 'app', 'dashboard', 'page.tsx'),
+      `export default function DashboardPage() {
+        return <div><h1>Sales Overview</h1><a href="/reports">Reports</a></div>;
+      }`
+    );
+  });
+
+  afterEach(() => {
+    fs.rmSync(tempTargetRepo, { recursive: true, force: true });
+  });
+
+  it('enforces 100% read-only protection and blocks any write path inside the target repo', () => {
+    expect(() =>
+      assertSafeOutputWrite(
+        path.join(tempTargetRepo, 'reports', 'bug-report.md'),
+        tempTargetRepo
+      )
+    ).toThrow(/READ-ONLY GUARD/);
+
+    // Writing to web-app-tester's own data directory must be allowed
+    expect(() =>
+      assertSafeOutputWrite(
+        path.resolve(process.cwd(), 'data', 'runs', 'run-1', 'report.md'),
+        tempTargetRepo
+      )
+    ).not.toThrow();
+  });
+
+  it('scans routes, components, and forms without modifying anything in target directory', () => {
+    const beforeFiles = fs.readdirSync(tempTargetRepo, { recursive: true });
+    const summary = scanTargetCodebaseReadOnly(tempTargetRepo);
+    const afterFiles = fs.readdirSync(tempTargetRepo, { recursive: true });
+
+    expect(afterFiles).toEqual(beforeFiles);
+    expect(summary.projectName).toBe('sample-crm');
+    expect(summary.detectedRoutes).toContain('/login');
+    expect(summary.detectedRoutes).toContain('/dashboard');
+    expect(summary.sourceFiles.some((f) => f.relativePath.endsWith('login.tsx'))).toBe(true);
+  });
+
+  it('generates Standardized PRD and 5-pillar Test Plan using AI provider', async () => {
+    const summary = scanTargetCodebaseReadOnly(tempTargetRepo);
+
+    const mockAI: AIProvider = {
+      id: 'agy',
+      name: 'Mock Agy',
+      isAvailable: async () => true,
+      generateText: async () => '',
+      generateStructured: async <T>() =>
+        ({
+          prd: {
+            projectOverview: 'Sample CRM with Login and Sales Dashboard',
+            targetUrl: 'http://localhost:3000',
+            detectedRoutes: ['/login', '/dashboard'],
+            generatedAt: new Date().toISOString(),
+            features: [
+              {
+                id: 'feat-auth',
+                name: 'User Authentication',
+                description: 'Users log in with email and password',
+                expectedRoutes: ['/login'],
+                acceptanceCriteria: ['Valid login redirects to /dashboard'],
+              },
+            ],
+          },
+          testCases: [
+            {
+              id: 'tc-1',
+              pillar: 'functional',
+              title: 'Verify Login Form Submission',
+              featureId: 'feat-auth',
+              targetRoute: '/login',
+              objective: 'Test email and password login fields',
+              steps: ['Open /login', 'Fill email and password', 'Click Sign In'],
+              expectedOutcome: 'Form submits without error',
+            },
+          ],
+        }) as unknown as T,
+    };
+
+    const plan = await generateStandardizedPRDAndPlan({
+      targetUrl: 'http://localhost:3000',
+      codebaseSummary: summary,
+      prdText: 'CRM must have login and export report button on dashboard.',
+      pillars: ['functional', 'prd-compliance', 'performance'],
+      aiProvider: mockAI,
+    });
+
+    expect(plan.prd.projectOverview).toContain('Sample CRM');
+    expect(plan.prd.features).toHaveLength(1);
+    expect(plan.testCases.length).toBeGreaterThanOrEqual(1);
+    expect(plan.testCases[0].targetRoute).toBe('/login');
+  });
+});
