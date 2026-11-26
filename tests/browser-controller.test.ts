@@ -101,4 +101,26 @@ describe('Playwright Dual-Mode Controller, DOM Snapshotter & Telemetry', () => {
       await controller.close();
     }
   });
+
+  it('performs automatic credential login before testing protected pages via performAutoLogin', async () => {
+    const controller = new BrowserController({
+      mode: 'managed-headless',
+    });
+    const page = await controller.launch();
+
+    try {
+      const loginResult = await controller.performAutoLogin({
+        loginUrl: baseUrl,
+        username: 'qa_auto_user',
+        password: 'secret_password_123',
+      });
+
+      expect(loginResult.attempted).toBe(true);
+      expect(loginResult.filledUsername).toBe(true);
+      const snapshot = await captureInteractiveSnapshot(page);
+      expect(snapshot.visibleTextExcerpt).toContain('Logged in as qa_auto_user');
+    } finally {
+      await controller.close();
+    }
+  });
 });

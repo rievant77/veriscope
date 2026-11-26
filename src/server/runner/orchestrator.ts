@@ -128,6 +128,19 @@ export class TestOrchestrator {
       const page = await controller.launch();
       const telemetry = new PageTelemetryCollector(page);
 
+      // 1b. Perform Auto-Login if credentials are configured on the project
+      if (project.auth && (project.auth.username || project.auth.password)) {
+        this.emit(run.id, 'run:status', {
+          status: 'running',
+          phase: `Melakukan Auto-Login kredensial pada ${project.auth.loginUrl || project.targetUrl}...`,
+        });
+        await controller.performAutoLogin({
+          ...project.auth,
+          loginUrl: project.auth.loginUrl || project.targetUrl,
+        });
+        await controller.saveStorageState(storageStatePath).catch(() => {});
+      }
+
       // 2. Navigate to target URL and capture initial snapshot
       await controller.navigateWithPreflight(project.targetUrl);
       const initialShot = await controller.captureScreenshotDataUrl(

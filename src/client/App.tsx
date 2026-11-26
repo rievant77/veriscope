@@ -20,7 +20,7 @@ type ActiveTab = 'live' | 'report' | 'remediation' | 'plan';
 
 export function App() {
   const [providers, setProviders] = useState<AIProviderStatus[]>([]);
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projects, setProjects] = useState<Array<Project & { hasSavedSession?: boolean }>>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [runs, setRuns] = useState<TestRun[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string>('');
@@ -41,6 +41,7 @@ export function App() {
   const [livePlan, setLivePlan] = useState<TestPlan | undefined>(undefined);
   const [loadingError, setLoadingError] = useState('');
   const [quickUploadStatus, setQuickUploadStatus] = useState('');
+  const [recordingLogin, setRecordingLogin] = useState(false);
 
   const selectedProject = projects.find((p) => p.id === selectedProjectId) ?? null;
 
@@ -273,6 +274,34 @@ export function App() {
     }
   };
 
+  const handleRecordManualLogin = async () => {
+    if (!selectedProject) return;
+    setRecordingLogin(true);
+    setLoadingError('');
+    setQuickUploadStatus(
+      'Jendela browser dibuka. Silakan login lalu klik "Simpan Sesi Login & Tutup" di bagian atas browser...'
+    );
+    try {
+      const res = await fetch(`/api/projects/${selectedProject.id}/record-login`, {
+        method: 'POST',
+      });
+      const data = (await res.json()) as { saved?: boolean; error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'Gagal merekam sesi login manual.');
+      }
+      await fetchInitialData();
+      setQuickUploadStatus(
+        data.saved
+          ? 'Sesi login (Cookies & LocalStorage) berhasil disimpan untuk proyek ini.'
+          : 'Jendela login ditutup.'
+      );
+    } catch (err) {
+      setLoadingError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRecordingLogin(false);
+    }
+  };
+
   const defaultAgy = providers.find((p) => p.id === 'agy');
 
   return (
@@ -394,11 +423,21 @@ export function App() {
                     ? `${selectedProject.prdText.length} karakter aktif`
                     : 'Belum diatur (Eksplorasi otomatis)'}
                 </div>
+                <div>
+                  <strong>Status Login:</strong>{' '}
+                  {selectedProject.auth?.username
+                    ? `Auto-Login (${selectedProject.auth.username})`
+                    : selectedProject.hasSavedSession
+                      ? 'Sesi Tersimpan (Cookies Aktif)'
+                      : selectedProject.browserMode === 'cdp-attach'
+                        ? 'Mengikuti Sesi Browser CDP'
+                        : 'Tanpa Login'}
+                </div>
               </div>
             )}
 
             {selectedProject && (
-              <div className="pt-1">
+              <div className="pt-1 space-y-2">
                 <label
                   htmlFor="quick-prd-upload"
                   className="wat-btn-secondary w-full text-xs inline-flex items-center justify-center cursor-pointer"
@@ -413,6 +452,18 @@ export function App() {
                   onChange={handleQuickPrdUpload}
                   className="sr-only"
                 />
+
+                <button
+                  type="button"
+                  disabled={recordingLogin || isRunning}
+                  onClick={handleRecordManualLogin}
+                  className="wat-btn-secondary w-full text-xs"
+                >
+                  {recordingLogin
+                    ? 'Menunggu Login di Browser...'
+                    : 'Buka Browser & Rekam Login Manual'}
+                </button>
+
                 {quickUploadStatus && (
                   <div className="text-xs mt-1.5 p-2 wat-subtle font-mono" role="status">
                     {quickUploadStatus}

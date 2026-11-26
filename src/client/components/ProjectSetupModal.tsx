@@ -61,6 +61,10 @@ export function ProjectSetupModal({
   const [aiModel, setAiModel] = useState('default');
   const [browserMode, setBrowserMode] = useState<BrowserMode>('managed-headless');
   const [cdpUrl, setCdpUrl] = useState('http://127.0.0.1:9222');
+  const [loginUrl, setLoginUrl] = useState('');
+  const [authUsername, setAuthUsername] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [pillars, setPillars] = useState<TestPillar[]>([
     'functional',
     'prd-compliance',
@@ -82,6 +86,9 @@ export function ProjectSetupModal({
       setAiModel(editingProject.aiModel || 'default');
       setBrowserMode(editingProject.browserMode);
       setCdpUrl(editingProject.cdpUrl || 'http://127.0.0.1:9222');
+      setLoginUrl(editingProject.auth?.loginUrl || '');
+      setAuthUsername(editingProject.auth?.username || '');
+      setAuthPassword(editingProject.auth?.password || '');
       setPillars(editingProject.pillars);
     } else {
       setName('');
@@ -92,6 +99,9 @@ export function ProjectSetupModal({
       setAiModel('default');
       setBrowserMode('managed-headless');
       setCdpUrl('http://127.0.0.1:9222');
+      setLoginUrl('');
+      setAuthUsername('');
+      setAuthPassword('');
       setPillars([
         'functional',
         'prd-compliance',
@@ -196,6 +206,14 @@ export function ProjectSetupModal({
           browserMode,
           cdpUrl: cdpUrl.trim() || 'http://127.0.0.1:9222',
           pillars,
+          auth:
+            authUsername.trim() || authPassword || loginUrl.trim()
+              ? {
+                  loginUrl: loginUrl.trim() || undefined,
+                  username: authUsername.trim() || undefined,
+                  password: authPassword || undefined,
+                }
+              : undefined,
         },
         editingProject?.id
       );
@@ -391,7 +409,11 @@ export function ProjectSetupModal({
             </label>
             <input
               id="proj-cdp"
+              name="cdpUrl"
               type="url"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={cdpUrl}
               onChange={(e) => setCdpUrl(e.target.value)}
               placeholder="http://127.0.0.1:9222"
@@ -402,6 +424,81 @@ export function ProjectSetupModal({
             </p>
           </div>
         )}
+
+        <fieldset className="wat-subtle p-3.5 space-y-3">
+          <legend className="text-sm font-semibold px-1">
+            Autentikasi & Auto-Login Aplikasi Target (Opsional)
+          </legend>
+          <p className="text-xs m-0" style={{ color: 'var(--text-muted)' }}>
+            Isi kredensial akun uji di bawah ini agar sistem login otomatis sebelum menguji halaman terproteksi, atau gunakan tombol &quot;Rekam Sesi Login Manual&quot; di panel kiri jika aplikasi memakai OTP / SSO.
+          </p>
+
+          <div>
+            <label htmlFor="proj-login-url" className="block text-xs font-medium mb-1">
+              URL Halaman Login (Kosongkan jika sama dengan Target URL)
+            </label>
+            <input
+              id="proj-login-url"
+              name="loginUrl"
+              type="url"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              value={loginUrl}
+              onChange={(e) => setLoginUrl(e.target.value)}
+              placeholder="http://localhost:3000/login"
+              className="wat-input text-sm font-mono"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="proj-auth-user" className="block text-xs font-medium mb-1">
+                Username / Email Akun Tes
+              </label>
+              <input
+                id="proj-auth-user"
+                name="authUsername"
+                type="text"
+                autoComplete="username"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                value={authUsername}
+                onChange={(e) => setAuthUsername(e.target.value)}
+                placeholder="tester@example.com"
+                className="wat-input text-sm"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label htmlFor="proj-auth-pass" className="block text-xs font-medium">
+                  Password Akun Tes
+                </label>
+                <button
+                  type="button"
+                  aria-pressed={showPassword}
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="text-xs underline bg-transparent border-0 p-0 cursor-pointer"
+                  style={{ color: 'var(--accent-color)' }}
+                >
+                  {showPassword ? 'Sembunyikan' : 'Tampilkan'}
+                </button>
+              </div>
+              <input
+                id="proj-auth-pass"
+                name="authPassword"
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="current-password"
+                value={authPassword}
+                onChange={(e) => setAuthPassword(e.target.value)}
+                placeholder="Masukkan password akun tes"
+                className="wat-input text-sm"
+              />
+            </div>
+          </div>
+        </fieldset>
 
         <div>
           <span className="block text-sm font-medium mb-2">

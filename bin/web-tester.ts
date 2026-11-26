@@ -74,6 +74,9 @@ program
     'managed-headless'
   )
   .option('--cdp-url <url>', 'CDP endpoint when using cdp-attach mode', 'http://127.0.0.1:9222')
+  .option('--login-url <url>', 'Optional login page URL if authentication is required before testing')
+  .option('--username <username>', 'Optional username or email for automatic login before testing')
+  .option('--password <password>', 'Optional password for automatic login before testing')
   .option('--steps <number>', 'Max autonomous browser steps', '4')
   .action(
     async (opts: {
@@ -86,6 +89,9 @@ program
       model: string;
       mode: BrowserMode;
       cdpUrl: string;
+      loginUrl?: string;
+      username?: string;
+      password?: string;
       steps: string;
     }) => {
       const { db, orchestrator } = createAppServer();
@@ -110,6 +116,14 @@ program
           browserMode: opts.mode,
           cdpUrl: opts.cdpUrl,
           pillars,
+          auth:
+            opts.username || opts.password || opts.loginUrl
+              ? {
+                  loginUrl: opts.loginUrl,
+                  username: opts.username,
+                  password: opts.password,
+                }
+              : undefined,
         });
 
         console.log(`\n[Web-App-Tester] Memulai pengujian otonom...`);

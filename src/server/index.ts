@@ -6,6 +6,7 @@ import { WebSocketHub } from './ws-hub.js';
 import { detectInstalledProviders } from './ai/provider.js';
 import { TestOrchestrator } from './runner/orchestrator.js';
 import { exportRunReports } from './reporting/exporter.js';
+import { BrowserController } from './browser/controller.js';
 import type { CreateProjectInput } from '../shared/types.js';
 
 export interface AppServerOptions {
@@ -56,7 +57,13 @@ export function createAppServer(options: AppServerOptions = {}) {
 
   // 2. Projects CRUD
   app.get('/api/projects', (c) => {
-    const projects = db.listProjects();
+    const projects = db.listProjects().map((p) => {
+      const sessionFile = path.join(dataDir, 'sessions', `${p.id}-storage.json`);
+      return {
+        ...p,
+        hasSavedSession: fs.existsSync(sessionFile),
+      };
+    });
     return c.json({ projects });
   });
 
@@ -148,6 +155,36 @@ export function createAppServer(options: AppServerOptions = {}) {
       savedPath,
       project: updatedProject,
     });
+  });
+
+  // 2c. Interactive Manual Login Session Recorder & Session Reset
+  app.post('/api/projects/:id/record-login', async (c) => {
+    const id = c.req.param('id');
+    const project = db.getProject(id);
+    if (!project) return c.json({ error: 'Project not found' }, 404);
+
+    const storageStatePath = path.join(dataDir, 'sessions', `${project.id}-storage.json`);
+    const loginUrl = project.auth?.loginUrl || project.targetUrl;
+
+    const result = await BrowserController.recordInteractiveLoginSession(
+      loginUrl,
+      storageStatePath
+    );
+
+    return c.json({
+      saved: result.saved,
+      storageStatePath: result.storageStatePath,
+      finalUrl: result.finalUrl,
+    });
+  });
+
+  app.delete('/api/projects/:id/login-session', (c) => {
+    const id = c.req.param('id');
+    const storageStatePath = path.join(dataDir, 'sessions', `${id}-storage.json`);
+    if (fs.existsSync(storageStatePath)) {
+      fs.rmSync(storageStatePath, { force: true });
+    }
+    return c.json({ cleared: true });
   });
 
   // 3. Test Runs endpoints
