@@ -71,7 +71,7 @@ When you pass a local `--repo` path, VeriScope reads source files strictly to in
 ## Installation
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/rievant77/veriscope.git
 cd web-app-tester
 npm install
 ```
