@@ -115,4 +115,45 @@ describe('AppDatabase (SQLite Persistence)', () => {
     expect(findings).toHaveLength(1);
     expect(findings[0].title).toBe('Missing Discount Code Input on Checkout');
   });
+
+  it('normalizes missing optional/LLM-omitted fields in addFinding without failing NOT NULL constraints', () => {
+    const project = db.createProject({
+      name: 'Iuran',
+      targetUrl: 'http://iuran-warga.test',
+      aiProvider: 'agy',
+      browserMode: 'managed-headless',
+      pillars: ['prd-compliance'],
+    });
+    const run = db.createRun({
+      projectId: project.id,
+      targetUrl: project.targetUrl,
+      aiProvider: 'agy',
+      browserMode: 'managed-headless',
+      pillars: ['prd-compliance'],
+    });
+
+    // Simulate an AI provider returning a partial detectedFinding missing expectedBehavior & other fields
+    const partialInput = {
+      runId: run.id,
+      pillar: 'prd-compliance',
+      severity: 'high',
+      title: 'Tombol Export CSV tidak muncul pada halaman laporan',
+      description: undefined,
+      expectedBehavior: undefined,
+      actualBehavior: undefined,
+      url: 'http://iuran-warga.test/laporan',
+      stepsToReproduce: undefined,
+      evidence: undefined,
+      remediation: undefined,
+      aiFixPrompt: undefined,
+    } as unknown as Parameters<AppDatabase['addFinding']>[0];
+
+    const saved = db.addFinding(partialInput);
+    expect(saved.id).toBeDefined();
+    expect(saved.expectedBehavior).toBeTruthy();
+    expect(saved.actualBehavior).toBeTruthy();
+    expect(saved.description).toBeTruthy();
+    expect(saved.remediation).toBeTruthy();
+    expect(saved.aiFixPrompt).toBeTruthy();
+  });
 });

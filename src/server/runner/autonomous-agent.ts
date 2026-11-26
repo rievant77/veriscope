@@ -222,15 +222,56 @@ export async function runAutonomousBrowserAgent(
 
     if (decision.detectedFinding && decision.detectedFinding.title) {
       if (currentCase) caseStatuses.set(currentCase.id, 'failed');
-      const df = decision.detectedFinding;
+      const rawDf = decision.detectedFinding as Record<string, unknown>;
+      const title = String(rawDf.title || 'Ketidaksesuaian Fitur PRD');
+      const description = String(
+        rawDf.description || decision.thought || title
+      );
+      const expectedBehavior = String(
+        rawDf.expectedBehavior ||
+          rawDf.expected_behavior ||
+          rawDf.expected ||
+          currentCase?.expectedOutcome ||
+          'Fitur berjalan sesuai kriteria PRD.'
+      );
+      const actualBehavior = String(
+        rawDf.actualBehavior ||
+          rawDf.actual_behavior ||
+          rawDf.actual ||
+          description
+      );
+      const remediation = String(
+        rawDf.remediation ||
+          rawDf.recommendation ||
+          `Sesuaikan implementasi pada ${page.url()} agar memenuhi kriteria PRD: ${expectedBehavior}`
+      );
+      const aiFixPrompt = String(
+        rawDf.aiFixPrompt ||
+          rawDf.ai_fix_prompt ||
+          `Fix PRD mismatch "${title}" on ${page.url()}. Expected: ${expectedBehavior}. Actual: ${actualBehavior}.`
+      );
+      const rawPillar = String(rawDf.pillar || 'prd-compliance');
+      const pillar =
+        rawPillar === 'functional' || rawPillar === 'prd-compliance'
+          ? rawPillar
+          : 'prd-compliance';
+      const rawSeverity = String(rawDf.severity || 'high').toLowerCase();
+      const severity =
+        rawSeverity === 'critical' ||
+        rawSeverity === 'high' ||
+        rawSeverity === 'medium' ||
+        rawSeverity === 'low'
+          ? rawSeverity
+          : 'high';
+
       findings.push({
         runId,
-        pillar: df.pillar || 'prd-compliance',
-        severity: df.severity || 'high',
-        title: df.title,
-        description: df.description,
-        expectedBehavior: df.expectedBehavior,
-        actualBehavior: df.actualBehavior,
+        pillar,
+        severity,
+        title,
+        description,
+        expectedBehavior,
+        actualBehavior,
         url: page.url(),
         stepsToReproduce: steps.map(
           (s) => `Step ${s.stepNumber}: ${s.action.description}`
@@ -241,8 +282,8 @@ export async function runAutonomousBrowserAgent(
           consoleErrors: [],
           networkErrors: [],
         },
-        remediation: df.remediation,
-        aiFixPrompt: df.aiFixPrompt,
+        remediation,
+        aiFixPrompt,
       });
     } else if (currentCase && !caseStatuses.has(currentCase.id)) {
       caseStatuses.set(currentCase.id, 'passed');
@@ -356,6 +397,17 @@ INSTRUCTIONS:
     "description": "Ringkasan aksi dalam Bahasa Indonesia"
   },
   "detectedFinding": null
+}
+If a PRD mismatch or bug is found, set "detectedFinding" to an object with ALL of these string fields:
+{
+  "pillar": "prd-compliance",
+  "severity": "high",
+  "title": "Short issue title",
+  "description": "Clear explanation of the bug or PRD mismatch",
+  "expectedBehavior": "What the PRD specifies should happen",
+  "actualBehavior": "What actually happened on the page",
+  "remediation": "Concrete technical fix",
+  "aiFixPrompt": "Actionable prompt for a coding agent to fix this issue"
 }`;
 
   return await aiProvider.generateStructured<AIDecisionResponse>(prompt);

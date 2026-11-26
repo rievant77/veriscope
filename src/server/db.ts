@@ -302,9 +302,53 @@ export class AppDatabase {
   addFinding(input: CreateFindingInput): Finding {
     const id = randomUUID();
     const now = new Date().toISOString();
+    const safeTitle = String(input.title || 'Temuan Pengujian Tanpa Judul').trim();
+    const safeUrl = String(input.url || '').trim();
+    const safeDescription = String(
+      input.description || safeTitle
+    ).trim();
+    const safeExpected = String(
+      input.expectedBehavior || 'Perilaku sesuai dengan spesifikasi PRD dan standar kualitas web.'
+    ).trim();
+    const safeActual = String(
+      input.actualBehavior || safeDescription
+    ).trim();
+    const safeRemediation = String(
+      input.remediation || 'Periksa implementasi fitur pada halaman terkait dan sesuaikan dengan kriteria PRD.'
+    ).trim();
+    const safeAiFixPrompt = String(
+      input.aiFixPrompt || `Fix the issue "${safeTitle}" on ${safeUrl || 'target page'}. Expected: ${safeExpected}. Actual: ${safeActual}.`
+    ).trim();
+    const safeSteps = Array.isArray(input.stepsToReproduce)
+      ? input.stepsToReproduce.map((s) => String(s))
+      : [];
+    const safeEvidence =
+      input.evidence && typeof input.evidence === 'object'
+        ? {
+            ...input.evidence,
+            consoleErrors: Array.isArray(input.evidence.consoleErrors)
+              ? input.evidence.consoleErrors
+              : [],
+            networkErrors: Array.isArray(input.evidence.networkErrors)
+              ? input.evidence.networkErrors
+              : [],
+          }
+        : { consoleErrors: [], networkErrors: [] };
+
     const finding: Finding = {
       ...input,
       id,
+      pillar: input.pillar || 'prd-compliance',
+      severity: input.severity || 'medium',
+      title: safeTitle,
+      description: safeDescription,
+      expectedBehavior: safeExpected,
+      actualBehavior: safeActual,
+      url: safeUrl,
+      stepsToReproduce: safeSteps,
+      evidence: safeEvidence,
+      remediation: safeRemediation,
+      aiFixPrompt: safeAiFixPrompt,
       createdAt: now,
     };
 
